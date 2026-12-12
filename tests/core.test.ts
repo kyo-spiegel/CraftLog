@@ -104,22 +104,26 @@ test('掲示板の番号変更・除外・工程の改名で実績が失われ�
   assert.equal(totalRows(catalog, [base])[0][5], 10)
   assert.equal(matchBoard(config, [{ ...row, anchor: 'unrecognized' }], registry, catalog).catalog[0].state, 'excluded')
 })
-test('実績書き戻しは承認された4列に限り、数式がある場合は停止する', () => {
-  const written: { book: string; rows: { values: { userEnteredValue: unknown }[] }[] }[] = []
+test('架空の実績を書き戻すのは承認された4列だけで、違うタブ・数式・共有先を拒否する', () => {
+  type Update = { range: { sheetId: number; startRowIndex: number; endRowIndex: number; startColumnIndex: number; endColumnIndex: number };
+    fields: string;
+    rows: { values: { userEnteredValue: unknown }[] }[] }
+  const written: { book: string; update: Update }[] = []
   const datasetId = 'fixture-private-dataset'
   const boardId = 'fixture-private-board'
   const fakeSheet = (book: string, id: number, name: string, header: readonly string[], formula = '') => ({
     getName: () => name, getSheetId: () => id, getParent: () => ({ getId: () => book }),
-    getLastRow: () => 2, getMaxRows: () => 100, getLastColumn: () => header.length,
+    getLastRow: () => 6, getMaxRows: () => 100, getLastColumn: () => header.length,
     getRange: () => ({ getDisplayValues: () => [header], getFormulas: () => [[formula]] }),
   })
   const local = fakeSheet(datasetId, 12, 'Actuals', signatures.Actuals)
   let external = fakeSheet(boardId, 42, 'TimeTotals', boardTotalsHeader)
   const fakeGlobals = globalThis as unknown as Record<string, unknown>
-  fakeGlobals.Drive = { Files: { get: () => ({ ownedByMe: true, shared: false, mimeType: 'application/vnd.google-apps.spreadsheet' }) } }
+  let shared = false
+  fakeGlobals.Drive = { Files: { get: () => ({ ownedByMe: true, shared, mimeType: 'application/vnd.google-apps.spreadsheet' }) } }
   fakeGlobals.SpreadsheetApp = { openById: () => ({ getSheets: () => [external] }) }
-  fakeGlobals.Sheets = { Spreadsheets: { batchUpdate: (body: { requests: { updateCells: { rows: typeof written[number]['rows'] } }[] }, book: string) => {
-    written.push({ book, rows: body.requests[0].updateCells.rows })
+  fakeGlobals.Sheets = { Spreadsheets: { batchUpdate: (body: { requests: { updateCells: Update }[] }, book: string) => {
+    written.push({ book, update: body.requests[0].updateCells })
   } } }
   const config: Record<string, string> = {
     BOARD_ID: boardId, BOARD_TOTALS_GID: '42', BOARD_TOTALS_TAB: 'TimeTotals',
@@ -130,16 +134,40 @@ test('実績書き戻しは承認された4列に限り、数式がある場合�
   const props = { getProperty: (key: string) => config[key] ?? null } as GoogleAppsScript.Properties.Properties
   const sheetBook = { getId: () => datasetId, getSheetByName: () => local } as unknown as GoogleAppsScript.Spreadsheet.Spreadsheet
   try {
-    publishTotals(sheetBook, [first], [base], props)
+    const catalog = [first, second]
+    publishTotals(sheetBook, catalog, [base], props)
     assert.deepEqual(written.map(x => x.book), [datasetId])
     config.BOARD_WRITE_APPROVED = 'yes'
-    publishTotals(sheetBook, [first], [base], props)
+    publishTotals(sheetBook, catalog, [base], props)
+    assert.equal(written.at(-2)?.update.rows.length, 5) // All projects and stages stay in Actuals.
     assert.equal(written.at(-1)?.book, boardId)
-    assert.deepEqual(written.at(-1)?.rows[1].values.map(x => x.userEnteredValue),
+    const update = written.at(-1)!.update
+    assert.equal(update.fields, 'userEnteredValue')
+    assert.equal(update.range.sheetId, 42)
+    assert.equal(update.range.startRowIndex, 1)
+    assert.equal(update.range.endRowIndex, 6) // Clear stale rows below the two remaining totals.
+    assert.equal(update.range.startColumnIndex, 0)
+    assert.equal(update.range.endColumnIndex, 4)
+    assert.equal(update.rows.length, 2)
+    assert.ok(update.rows.every(row => row.values.length === 4))
+    assert.deepEqual(update.rows[0].values.map(x => x.userEnteredValue),
+      [{ stringValue: first.id }, { stringValue: first.number }, { stringValue: '' }, { numberValue: 10 }])
+    assert.deepEqual(update.rows[1].values.map(x => x.userEnteredValue),
       [{ stringValue: first.id }, { stringValue: first.number }, { stringValue: 'draw' }, { numberValue: 10 }])
+    publishTotals(sheetBook, catalog, [{ ...base, deleted: true }], props)
+    assert.equal(written.at(-1)?.book, boardId)
+    assert.deepEqual(written.at(-1)?.update.range, update.range)
+    assert.deepEqual(written.at(-1)?.update.rows, [])
+    config.BOARD_TOTALS_GID = '41'
+    assert.throws(() => publishTotals(sheetBook, [first], [base], props), /シートID/)
+    assert.equal(written.at(-1)?.book, datasetId)
+    config.BOARD_TOTALS_GID = '42'
     external = fakeSheet(boardId, 42, 'TimeTotals', boardTotalsHeader, '=SUM(1,2)')
     assert.throws(() => publishTotals(sheetBook, [first], [base], props), /数式/)
     assert.equal(written.at(-1)?.book, datasetId)
+    shared = true
+    assert.throws(() => publishTotals(sheetBook, [first], [base], props), /共有設定/)
+    assert.equal(written.filter(x => x.book === boardId).length, 2)
   } finally {
     delete fakeGlobals.SpreadsheetApp
     delete fakeGlobals.Sheets

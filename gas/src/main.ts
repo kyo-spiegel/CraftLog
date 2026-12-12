@@ -181,7 +181,8 @@ export function worker() {
     }
     if (!dataset.conflicts.length) {
       try {
-        const hashInput = JSON.stringify([catalog, records, p.getProperties().BOARD_WRITE_APPROVED, p.getProperty('BOARD_TOTALS_GID')])
+        // Republish once after a layout change, even if no work has been logged since the last run.
+        const hashInput = JSON.stringify(['totals-v2', catalog, records, p.getProperties().BOARD_WRITE_APPROVED, p.getProperty('BOARD_TOTALS_GID')])
         const hash = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, hashInput))
         if (hash !== p.getProperty('LAST_TOTALS_HASH')) {
           publishTotals(book, catalog, records, p)

@@ -28,7 +28,7 @@ PC ではナビゲーションと2枚のタイマーカードを並べ、狭幅�
 | Sheets `Events` | 操作 ID と JSON。記録・設定・ジョブ依頼 | Sheets API の `RAW` で追記。タイマー表示中の通信は発生しない |
 | Sheets `Catalog` | 案件固定 ID と JSON | Apps Script が更新。非対象になった案件・工程も履歴のため保持 |
 | Sheets `BoardRegistry` | 表示番号の控え、案件固定 ID、制作区分、工程、取込状態、照合キー | 専用表にのみ置く本人管理の対応表 |
-| Sheets `Actuals` | 案件別・工程別累計（秒） | Apps Script による全再計算。書き戻しは専用タブの数値と識別情報のみ |
+| Sheets `Actuals` | 案件別・工程別累計（秒） | 専用表では全件を再集計。掲示板の実績タブには累計が1秒以上の案件と工程の識別情報・実績秒だけを書き戻す |
 | Sheets `Jobs`・`Errors` | 依頼 ID、期間、状態、再試行、結果 URL、エラー | Apps Script が記録。前回からの差分をアプリが取得 |
 | 非公開 Drive | Google ドキュメント、移行用 JSON | CraftLog が付けた Drive の `appProperties` で識別 |
 

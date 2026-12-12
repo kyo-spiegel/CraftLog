@@ -60,9 +60,10 @@ export function totalRows(catalog: Project[], records: WorkRecord[]) {
     else if (!old.stages.some(stage => stage.id === s.stageId)) known.set(s.projectId, { ...old,
       stages: [...old.stages, { id: s.stageId, name: s.stage, estimate: null, archived: true }] })
   }
-  return estimateRows([...known.values()], records).flatMap(({ project: p, actual, stages }) => [
+  type TotalRow = [string, string, string, string, string, number]
+  return estimateRows([...known.values()], records).flatMap<TotalRow>(({ project: p, actual, stages }) => [
     [p.id, p.number, p.name, '', '', actual],
-    ...stages.map(s => [p.id, p.number, p.name, s.stage.id, s.stage.name, s.actual]),
+    ...stages.map<TotalRow>(s => [p.id, p.number, p.name, s.stage.id, s.stage.name, s.actual]),
   ])
 }
 
@@ -104,6 +105,8 @@ export function publishTotals(book: GoogleAppsScript.Spreadsheet.Spreadsheet, ca
   if (sheet.getLastRow() > 1 && sheet.getRange(2, 1, sheet.getLastRow() - 1, boardTotalsHeader.length).getFormulas().flat().some(Boolean)) {
     throw new Error('実績タブに数式があります。書き込みを中断しました。')
   }
-  // The board receives only IDs and numbers. Report and history data stay in the private dataset.
-  replaceRows(sheet, rows.map(([projectId, number, , stageId, , actual]) => [projectId, number, stageId, actual]), boardTotalsHeader.length)
+  // Keep the full catalog in Actuals, but remove unworked projects and stages from the board.
+  const worked = rows.filter(row => row[5] > 0)
+    .map(([projectId, number, , stageId, , actual]) => [projectId, number, stageId, actual])
+  replaceRows(sheet, worked, boardTotalsHeader.length)
 }
