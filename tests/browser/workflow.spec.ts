@@ -1,0 +1,125 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { exampleProjects } from '../fixtures'
+import { signatures } from '../../src/core/layout'
+import { type LedgerEvent } from '../../src/core/model'
+
+const book = 'fixture-spreadsheet-account-01'
+const email = 'owner@example.invalid'
+
+async function mockGoogle(context: BrowserContext, identity = email, accepted = true) {
+  const saved: string[][] = []
+  await context.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.google = {accounts: {oauth2: {initTokenClient: options => ({
+      requestAccessToken: () => options.callback({access_token:'fixture-session', expires_in:3600, scope:'openid email https://www.googleapis.com/auth/drive.file'})
+    })}}};`,
+  }))
+  await context.route('https://openidconnect.googleapis.com/v1/userinfo', route => route.fulfill({
+    json: { sub: '555500001', email: identity, email_verified: true },
+  }))
+  await context.route('https://www.googleapis.com/drive/v3/files/**', route => route.fulfill({
+    json: { ownedByMe:true, shared:!accepted, capabilities:{canEdit:true} },
+  }))
+  await context.route('https://sheets.googleapis.com/**', async route => {
+    const url = decodeURIComponent(route.request().url())
+    if (url.includes('Identity!A1:C2')) return route.fulfill({ json:{ values: [signatures.Identity, ['craftlog-1', email, book]] } })
+    if (url.includes(':append')) {
+      expect(url).toContain('valueInputOption=RAW')
+      const rows = route.request().postDataJSON() as { values: string[][] }
+      saved.push(...rows.values)
+      return route.fulfill({ json:{} })
+    }
+    if (url.includes(':batchGet')) return route.fulfill({ json: { valueRanges: [
+      { values:[signatures.Events, ...saved] },
+      { values:[signatures.Catalog, ...exampleProjects.map(project => [project.id, JSON.stringify(project)])] },
+      { values:[signatures.Jobs] }, { values:[signatures.Errors] },
+    ] } })
+    return route.fulfill({ status:404 })
+  })
+  return saved
+}
+async function login(page: Page) {
+  await page.goto('./')
+  await page.getByLabel('本人の Google メールアドレス').fill(email)
+  await page.getByLabel('CraftLog 専用スプレッドシートID').fill(book)
+  await page.getByLabel('OAuth ウェブクライアントID').fill('900000000-fixture.apps.googleusercontent.com')
+  await page.getByLabel('Cloud プロジェクト番号').fill('900000000')
+  await page.getByLabel('Picker のブラウザ API キー').fill('fixture-picker-value-00000000')
+  await page.getByRole('button', { name: 'Google でログイン' }).click()
+}
+const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
+
+test('第三者と共有済み保存先を拒否し、画面に制作データを表示しない', async ({ page, context }) => {
+  await mockGoogle(context, 'other@example.invalid')
+  await login(page)
+  await expect(page.getByRole('alert')).toContainText('許可された')
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await context.unrouteAll()
+  await mockGoogle(context, email, false)
+  await login(page)
+  await expect(page.getByRole('alert')).toContainText('制限付き')
+  await expect(page.getByText('青いしおり')).toHaveCount(0)
+})
+
+test('端末内の計測を再読込で復元し、再接続で同期する', async ({ page, context }, info) => {
+  const saved = await mockGoogle(context)
+  await login(page)
+  await expect(page.getByRole('heading', { name: '制作タイマー' })).toBeVisible()
+  const craft = page.getByRole('region', { name: '手芸制作', exact: true })
+  const digital = page.getByRole('region', { name: 'デジタルコンテンツ制作', exact: true })
+  await craft.getByLabel('手芸制作の案件').selectOption('craft-alpha')
+  await craft.getByRole('button', { name: '計測を開始' }).click()
+  await digital.getByLabel('デジタルコンテンツ制作の案件').selectOption('digital-alpha')
+  await digital.getByRole('button', { name: '計測を開始' }).click()
+  await craft.getByRole('button', { name: '案件を切り替える' }).click()
+  await craft.getByLabel('手芸制作の案件').selectOption('craft-beta')
+  await craft.getByRole('button', { name: '計測を開始' }).click()
+  await expect(craft.getByRole('button', { name: '青いしおりを再開' })).toBeVisible()
+  await expect(digital.getByText('計測中', { exact: true })).toBeVisible()
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBeTruthy()
+  await context.setOffline(true)
+  await page.reload()
+  await expect(craft.getByText('風のブローチ', { exact: true })).toBeVisible()
+  await expect(digital.getByText('月の壁紙', { exact: true })).toBeVisible()
+  await craft.getByRole('button', { name: '終了・保存' }).click()
+  await craft.getByRole('button', { name: '青いしおりを再開' }).click()
+  await craft.getByLabel('工程を切り替える').selectOption('sew')
+  await expect(craft.getByText('刺繍', { exact: true })).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.screenshot({ path: info.outputPath('timer.png') })
+  await nav(page, '作業履歴').click()
+  await page.getByRole('button', { name: '手動登録' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: '案件', exact:true }).selectOption('digital-alpha')
+  await form.getByLabel('実作業時間（秒）').fill('360')
+  await form.getByLabel('作業メモ（任意）').fill('<b>テスト記録</b>')
+  await form.getByRole('button', { name: '保存', exact:true }).click()
+  await expect(page.getByText('<b>テスト記録</b>', { exact: true })).toBeVisible()
+  await context.setOffline(false)
+  await page.getByRole('banner').getByRole('button', { name: 'Google に再接続' }).click()
+  await expect.poll(() => saved.length).toBe(3)
+  expect(new Set(saved.map(([id]) => id)).size).toBe(3)
+  const manual = saved.map(([, json]) => JSON.parse(json) as LedgerEvent).find(e => e.kind === 'record' && e.record.memo.includes('テスト'))
+  expect(manual?.kind === 'record' && manual.record.seconds).toBe(360)
+  await page.getByRole('button', { name: 'ラフを編集' }).click()
+  await form.getByLabel('実作業時間（秒）').fill('480')
+  await form.getByRole('button', { name: '保存', exact:true }).click()
+  await expect.poll(() => saved.length).toBe(4)
+  await page.getByRole('button', { name: 'ラフを削除' }).click()
+  await form.getByRole('button', { name: '削除する' }).click()
+  await expect.poll(() => saved.length).toBe(5)
+  await nav(page, '分析').click()
+  await expect(page.getByRole('heading', { name:'見積もりと累計実績' })).toBeVisible()
+  await page.getByRole('button', { name: '生成を依頼' }).click()
+  await expect.poll(() => saved.length).toBe(6)
+  await nav(page, '設定').click()
+  await page.getByRole('combobox', { name: '外観' }).selectOption('dark')
+  await page.getByRole('button', { name: '端末設定を保存' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name:'ログアウト', exact:true }).click()
+  await form.getByRole('button', { name:'ログアウト', exact:true }).click()
+  await expect(page.getByRole('heading', { name:'CraftLog にログイン' })).toBeVisible()
+  await page.goto('./#/history')
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+})

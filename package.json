@@ -1,0 +1,35 @@
+{
+  "name": "craftlog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/build-pwa.mjs && node scripts/build-gas.mjs",
+    "preview": "vite preview",
+    "test": "tsx --test tests/*.test.ts",
+    "test:browser": "playwright test",
+    "check:public": "node scripts/check-public.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.0",
+    "@types/google-apps-script": "^2.0.8",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.28.1",
+    "fake-indexeddb": "^6.2.0",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.3.0"
+  }
+}

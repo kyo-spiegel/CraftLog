@@ -1,0 +1,52 @@
+import { useMemo, useState } from 'react'
+import { ArrowRight, Search } from 'lucide-react'
+import { categories, categoryLabel, subjectOf, type Job, type Project, type Subject, type WorkRecord } from '../core/model'
+import { estimateRows } from '../core/stats'
+import { formatTime } from '../core/time'
+import { CategoryMark, Empty, estimateText, GoogleLink, Notice } from './common'
+
+export function Projects({ projects, records, start, refresh, jobs }: {
+  projects: Project[]; records: WorkRecord[]; start: (subject: Subject) => void; refresh: () => void; jobs: Job[]
+}) {
+  const [query, setQuery] = useState('')
+  const [state, setState] = useState('')
+  const [category, setCategory] = useState('')
+  const [status, setStatus] = useState('')
+  const statuses = [...new Set(projects.map(p => p.status))].sort()
+  const last = [...jobs].sort((a, b) => b.at - a.at)[0]
+  const stats = useMemo(() => estimateRows(projects, records), [projects, records])
+  const rows = stats.filter(({ project: p }) => (!state || p.state === state) && (!category || p.category === category) &&
+    (!status || p.status === status) && [p.name, p.number, ...p.stages.map(s => s.name)].some(value =>
+      value.toLocaleLowerCase('ja').includes(query.trim().toLocaleLowerCase('ja'))))
+  return <>
+    <div className="page-head"><div><h1>案件一覧</h1><p>掲示板から取得した案件の工程・見積もり・実績を確認します。</p></div>
+      <button className="secondary" onClick={refresh}>案件を更新</button></div>
+    {last && last.status !== 'done' && <Notice error={last.status === 'failed'}>{
+      last.status === 'failed' ? last.message ?? '案件の取得に失敗しました。' :
+        last.status === 'running' ? '掲示板を取り込み中です。' : '掲示板の取り込みを待っています。'
+    }</Notice>}
+    <div className="filters panel">
+      <label className="with-icon">検索<div><Search size={17}/><input placeholder="案件名、案件番号、工程" value={query} onChange={e => setQuery(e.target.value)}/></div></label>
+      <label>作業状態<select value={state} onChange={e => setState(e.target.value)}><option value="">すべて</option>
+        <option value="active">計測可能</option><option value="paused">休止・保留</option><option value="completed">完了</option><option value="excluded">除外</option></select></label>
+      <label>掲示板の状態<select value={status} onChange={e => setStatus(e.target.value)}><option value="">すべて</option>{statuses.map(x => <option key={x}>{x}</option>)}</select></label>
+      <label>制作区分<select value={category} onChange={e => setCategory(e.target.value)}><option value="">すべて</option>{categories.map(x => <option key={x} value={x}>{categoryLabel[x]}</option>)}</select></label>
+    </div>
+    <div className="section-head"><h2>案件 <span className="count">{rows.length}件</span></h2></div>
+    {!rows.length && <section className="panel"><Empty title="表示できる案件がありません"><span>初回は掲示板を取り込んでから案件を更新してください。</span></Empty></section>}
+    <div className="stack">
+      {rows.map(({ project, actual, stages }) => <article className="panel project-card" key={project.id}>
+        <div className="project-top"><div><div className="row project-meta"><span>{project.number}</span><CategoryMark value={project.category}/><span className="badge">{project.status}</span></div>
+          <h2>{project.name}</h2><GoogleLink url={project.brief}>制作依頼書</GoogleLink></div>
+          <dl className="spec"><div><dt>見積もり</dt><dd>{estimateText(project.estimate)}</dd></div><div><dt>実績</dt><dd>{formatTime(actual)}</dd></div></dl></div>
+        <details><summary>制作工程 <span>{stages.length}件</span></summary>
+          <div className="stage-list">{stages.map(({ stage, actual: stageActual }) => <div className="stage-item" key={stage.id}>
+            <div><strong>{stage.name}</strong><small>見積もり {estimateText(stage.estimate)} · 実績 {formatTime(stageActual)}</small></div>
+            {project.state === 'active' && !stage.archived && <button className="secondary" onClick={() => start(subjectOf(project, stage))}>計測を開始<ArrowRight size={15}/></button>}
+            {stage.archived && <span className="badge">終了済み工程</span>}
+          </div>)}</div>
+        </details>
+      </article>)}
+    </div>
+  </>
+}
