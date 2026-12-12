@@ -61,6 +61,51 @@ test('第三者と共有済み保存先を拒否し、画面に制作データ�
   await expect(page.getByText('青いしおり')).toHaveCount(0)
 })
 
+test('Picker で専用表を選んだ直後に権限が伝わるまで再試行する', async ({ page, context }) => {
+  await mockGoogle(context)
+  let metadataRequests = 0
+  await context.route('https://www.googleapis.com/drive/v3/files/**', route => {
+    metadataRequests++
+    if (metadataRequests <= 2) {
+      return route.fulfill({ status:403, json:{ error:{ errors:[{ reason:'appNotAuthorizedToFile' }] } } })
+    }
+    return route.fulfill({ json:{ ownedByMe:true, shared:false, capabilities:{ canEdit:true } } })
+  })
+  await context.route('https://apis.google.com/js/api.js', route => route.fulfill({
+    contentType:'application/javascript',
+    body:`
+      window.gapi = { load(name, options) { options.callback() } }
+      window.google.picker = {
+        ViewId:{ SPREADSHEETS:'spreadsheets' }, DocsViewMode:{ LIST:'list' },
+        DocsView:class { setMode() { return this } },
+        PickerBuilder:class {
+          addView() { return this }
+          setOAuthToken() { return this }
+          setDeveloperKey() { return this }
+          setAppId() { return this }
+          setOrigin() { return this }
+          setLocale() { return this }
+          setCallback(callback) { this.callback = callback; return this }
+          build() { return { setVisible:() => this.callback({action:'picked',docs:[{id:${JSON.stringify(book)}}]}) } }
+        }
+      }
+    `,
+  }))
+  await login(page)
+  await expect(page.getByRole('heading', { name: '制作タイマー' })).toBeVisible()
+  expect(metadataRequests).toBeGreaterThanOrEqual(3)
+})
+
+test('API が無効な場合は対象を表示し、Picker の再選択を求めない', async ({ page, context }) => {
+  await mockGoogle(context)
+  await context.route('https://sheets.googleapis.com/**', route => route.fulfill({
+    status:403, json:{ error:{ details:[{ reason:'SERVICE_DISABLED' }] } },
+  }))
+  await login(page)
+  await expect(page.getByRole('alert')).toContainText('Google Sheets API が有効になっていません')
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+})
+
 test('端末内の計測を再読込で復元し、再接続で同期する', async ({ page, context }, info) => {
   const saved = await mockGoogle(context)
   await login(page)

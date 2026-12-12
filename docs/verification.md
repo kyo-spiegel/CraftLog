@@ -8,7 +8,7 @@
 | --- | --- |
 | `npm test` | 10件合格。同一区分の自動一時停止と複数の再開待ち、区分の独立、工程切り替え、開始時刻からの復元、日付またぎ、手動入力検証、同期競合・重複、削除後の再集計、番号変更と除外、ファイル入出力、本人別の端末保存、定期処理の重複・再試行、承認済み書き戻し先の確認 |
 | `npm run build` | TypeScript、GitHub Pages のプロジェクトサイト用静的ファイル、PWA のオフライン資材、Apps Script 用バンドル |
-| `npm run test:browser` | Windows Edge の広幅画面と Android 相当の表示幅で4件合格。OAuth・Sheets・Drive の通信は模擬。本人以外と共有済み保存先の拒否、PWA のオフライン再読込、複数タイマー、再接続、履歴の登録・編集・削除、レポート依頼、ダークモード、ログアウトを確認 |
+| `npm run test:browser` | Windows Edge の広幅画面と Android 相当の表示幅で8件合格。OAuth・Sheets・Drive の通信は模擬。本人以外と共有済み保存先の拒否、Picker 選択後の再試行、API 無効時の案内、PWA のオフライン再読込、複数タイマー、再接続、履歴の登録・編集・削除、レポート依頼、ダークモード、ログアウトを確認 |
 | `npm run check:public` | ソース、Git 履歴、Web と Apps Script の生成物で機密情報のパターンを検索 |
 | `npm audit` | 検出した esbuild の問題を修正版へ更新後、既知の問題は0件 |
 
