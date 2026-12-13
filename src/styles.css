@@ -185,6 +185,14 @@ dialog p{margin-bottom:11px}.dialog-actions{display:flex;gap:8px;justify-content
 .login-form{margin-top:5px}.login-note{display:flex;gap:7px;color:var(--muted);align-items:center;font-size:.82rem;margin-top:7px}
 .google-button{width:100%}.google-button span{border-radius:50%;display:grid;place-items:center;width:20px;height:20px;color:#3e61ae;background:#fff;font-size:.84rem;font-weight:800}
 .login-edit{justify-self:start}
+.transfer-button{margin:12px 0 6px}
+.transfer-code{display:grid;justify-items:center;gap:12px;text-align:center}
+.transfer-code p{margin:0;color:var(--ink)}
+.transfer-code svg{width:min(100%,360px,50dvh);height:auto;border-radius:8px}
+.transfer-pin{background:var(--accent-bg);color:var(--accent);border-radius:12px;padding:8px 24px;font-weight:600}
+.transfer-pin strong{display:block;letter-spacing:.12em;font:700 2rem/1.35 ui-monospace,monospace}
+.transfer-input{font-size:1.2rem;letter-spacing:.1em}
+.transfer-account{overflow-wrap:anywhere}
 .login-art{position:relative;display:flex;align-items:end;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#382474,#1d163b);color:#faf7ff;min-height:100%;padding:clamp(28px,5vw,70px)}
 .login-grid{position:absolute;inset:0;background:linear-gradient(#ccb9ff1e 1px,transparent 1px),linear-gradient(90deg,#ccb9ff1e 1px,transparent 1px);background-size:36px 36px;mask-image:linear-gradient(#000 35%,transparent 80%);z-index:-1}
 .login-orbit{position:absolute;z-index:-1;width:550px;height:205px;left:3%;top:22%;border:1px solid #a988ff92;border-radius:50%;transform:rotate(-37deg)}

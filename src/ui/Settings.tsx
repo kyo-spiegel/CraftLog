@@ -6,10 +6,12 @@ import { type Connection, type LocalData } from '../core/store'
 import { dayAt, localInput } from '../core/time'
 import { Jobs } from './Analysis'
 import { Brand, Modal, Notice } from './common'
+import { TransferButton, TransferLogin } from './Transfer'
 
 const blank: Connection = { client: '', email: '', book: '', project: '', pickerKey: '' }
-export function Login({ connection, busy, error, ready, connect }: {
+export function Login({ connection, busy, error, ready, connect, transfer, cancelTransfer }: {
   connection: Connection | null; busy: boolean; error: string; ready: boolean; connect: (connection: Connection) => void
+  transfer: string | null; cancelTransfer: () => void
 }) {
   const [editing, setEditing] = useState(!connection)
   return <div className="login-layout">
@@ -20,7 +22,8 @@ export function Login({ connection, busy, error, ready, connect }: {
         <h1>CraftLog にログイン</h1>
         <p>本人の Google アカウントで、制作時間の計測と記録を始めます。</p>
         {error && <Notice error>{error}</Notice>}
-        {editing ? <form className="form-stack login-form" onSubmit={e => {
+        {transfer !== null ? <TransferLogin key={transfer} token={transfer} connect={connect}
+          disabled={busy || !ready} busy={busy} cancel={cancelTransfer}/> : editing ? <form className="form-stack login-form" onSubmit={e => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
           connect(Object.fromEntries(Object.keys(blank).map(key => [key, String(form.get(key) ?? '')])) as Connection)
@@ -77,6 +80,7 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
         <div className="row wrap"><button className="secondary" onClick={connected ? refresh : connect}>
           <RefreshCw size={16}/>{connected ? '今すぐ同期' : 'Google に再接続'}</button>
           <button className="quiet" onClick={() => setAskLogout(true)}><LogOut size={16}/>ログアウト</button></div>
+        <TransferButton connection={connection}/>
         <p>保存先を変更する場合はログアウトし、ログイン画面の接続設定を開きます。</p>
       </section>
       <section className="panel chart"><h2>端末の設定</h2>

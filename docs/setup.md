@@ -40,7 +40,7 @@
 2. Google Auth Platform の新規設定では **Personal mode の初期設定** を開き、本人のみのアプリとして設定します。規約への同意は本人が行います。画面の都合で External / Testing を使用する場合は、本人のみをテストユーザーに追加します。テストユーザーの認可は同意から7日で失効します。Apps Script の定期実行は別にセットアップします。 [Personal mode の初期設定](https://support.google.com/cloud/answer/15544987#personal-mode)
 3. **データアクセス** で `openid`、`email`、`https://www.googleapis.com/auth/drive.file` を指定します。**クライアント** で種類を「ウェブ アプリケーション」とし、承認済みの JavaScript 生成元に公開 URL のオリジンだけを追加します。例は `https://your-craftlog-owner.github.io` です。`/CraftLog/` は入力しません。ローカル実機確認をするときは利用するオリジンも登録します。ログインは GIS のポップアップを使います。 [GIS トークンモデル](https://developers.google.com/identity/oauth2/web/guides/use-token-model)
 4. API キーは Picker 用にブラウザキーを一つ作ります。API 制限で Google Picker API を選び、ウェブサイト制限に公開オリジンの `/*` と `https://docs.google.com/*` を追加します。同じ Cloud プロジェクトの **プロジェクト番号** も控えます。クライアントシークレットはサーバー用で、CraftLog の初期設定には入力しません。 [Picker の設定](https://developers.google.com/workspace/drive/picker/guides/web-picker)
-5. 公開ページのログイン画面に、本人のメール、CraftLog 専用表の ID、ウェブクライアント ID、Cloud プロジェクト番号、ブラウザキーを入力します。Google で本人を選択し、Picker が表示されたら手順で準備した **制作実績用の専用表だけ** を選びます。Windows と Android の各ブラウザで一度ずつ行います。
+5. 公開ページのログイン画面に、本人のメール、CraftLog 専用表の ID、ウェブクライアント ID、Cloud プロジェクト番号、ブラウザキーを入力します。Google で本人を選択し、Picker が表示されたら手順で準備した **制作実績用の専用表だけ** を選びます。スマホでは [QRコードで接続設定を引き継ぐ](operations.md#スマホに接続設定を引き継ぐ) と5項目の入力を省けます。Google の本人確認は端末ごとに行います。
 
 ## 既存掲示板の接続
 

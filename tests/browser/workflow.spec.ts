@@ -1,4 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import jsQR from 'jsqr'
+import { PNG } from 'pngjs'
 import { exampleProjects } from '../fixtures'
 import { signatures } from '../../src/core/layout'
 import { type LedgerEvent } from '../../src/core/model'
@@ -48,6 +50,51 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Google でログイン' }).click()
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
+
+test('QR画像から別端末で設定を引き継ぎ、本人認証して初めて案件を表示する', async ({ page, context, browser }, info) => {
+  await mockGoogle(context)
+  await login(page)
+  await nav(page, '設定').click()
+  await page.getByRole('button', { name: 'スマホ用QRコードを表示' }).click()
+  const dialog = page.getByRole('dialog')
+  const image = dialog.getByRole('img', { name: '接続設定のQRコード' })
+  await expect(image).toBeVisible()
+  const { data, width, height } = PNG.sync.read(await image.screenshot())
+  const url = jsQR(new Uint8ClampedArray(data), width, height)?.data
+  expect(url).toBeTruthy()
+  const link = new URL(url!)
+  expect(link.origin + link.pathname).toBe(new URL('./', page.url()).href)
+  expect(link.search).toBe('')
+  expect(link.hash).toMatch(/^#\/setup\/1\/[\w-]+$/)
+  const pin = (await dialog.locator('strong').innerText()).replace(/\s/g, '')
+  expect(pin).toMatch(/^\d{8}$/)
+  await page.screenshot({ path: info.outputPath('transfer.png') })
+  await dialog.getByRole('button', { name: '閉じる' }).click()
+  await expect(dialog).toHaveCount(0)
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  try {
+    await mockGoogle(phone)
+    const mobile = await phone.newPage()
+    await mobile.goto(link.href)
+    const input = mobile.getByLabel('確認コード')
+    await expect(input).toBeVisible()
+    expect(new URL(mobile.url()).hash).toBe('')
+    await mobile.screenshot({ path: info.outputPath('receive.png') })
+    await input.fill(pin === '00000000' ? '00000001' : '00000000')
+    await mobile.getByRole('button', { name: '接続設定を読み込む' }).click()
+    await expect(mobile.getByRole('alert')).toContainText('確認コードが違う')
+    await input.fill(pin)
+    await mobile.getByRole('button', { name: '接続設定を読み込む' }).click()
+    await expect(mobile.getByText(email, { exact: true })).toBeVisible()
+    await expect(mobile.getByRole('navigation')).toHaveCount(0)
+    await mobile.getByRole('button', { name: 'Google でログイン' }).click()
+    await expect(mobile.getByRole('heading', { name: '制作タイマー' })).toBeVisible()
+    await nav(mobile, '案件').click()
+    await expect(mobile.getByText('青いしおり', { exact: true })).toBeVisible()
+  } finally {
+    await phone.close()
+  }
+})
 
 test('第三者と共有済み保存先を拒否し、画面に制作データを表示しない', async ({ page, context }) => {
   await mockGoogle(context, 'other@example.invalid')

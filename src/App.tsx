@@ -13,6 +13,7 @@ import { materialize, mergeEvents } from './core/ledger'
 import { recordChange, timerSeconds, timerTransition, type TimerCommand } from './core/timer'
 import { dayAt, formatTime, monday, monthStart } from './core/time'
 import { GoogleError, loadLogin, requestSession, sync, validateConnection, verifyBook, type Session } from './google'
+import { takeTransfer } from './transfer'
 
 const icons = { home: TimerReset, projects: FolderOpen, history: HistoryIcon, analysis: BarChart3, settings: SettingsIcon }
 interface InstallEvent extends Event { prompt(): Promise<unknown> }
@@ -21,6 +22,7 @@ const safeError = (cause: unknown) => cause instanceof Error && cause.name !== '
 const channel = new BroadcastChannel('craftlog:' + import.meta.env.BASE_URL)
 
 export default function App() {
+  const [transfer, setTransfer] = useState(takeTransfer)
   const [view, setView] = useState<View | null>(null)
   const [connection, setConnection] = useState<Connection | null>(null)
   const [session, setSession] = useState<Session | null>(null)
@@ -59,7 +61,7 @@ export default function App() {
       void refresh()
     }
     const tick = window.setInterval(() => setNow(Date.now()), 1000)
-    const hash = () => { setPage(pageFromHash()); setMessage(''); setError('') }
+    const hash = () => { setTransfer(takeTransfer()); setPage(pageFromHash()); setMessage(''); setError('') }
     const network = () => { setOnline(navigator.onLine); setNow(Date.now()) }
     const installable = (event: Event) => { event.preventDefault(); setInstall(event as InstallEvent) }
     channel.addEventListener('message', remoteChange)
@@ -79,6 +81,9 @@ export default function App() {
       window.removeEventListener('beforeinstallprompt', installable)
     }
   }, [])
+  useEffect(() => {
+    if (view && transfer !== null) setTransfer(null)
+  }, [view, transfer])
   useEffect(() => {
     if (online && !ready && (!view || !connected)) {
       void loadLogin().then(() => setReady(true)).catch(cause => { if (!view) setError(safeError(cause)) })
@@ -217,6 +222,7 @@ export default function App() {
 
   if (boot) return <main className="splash"><Brand/><p role="status">端末の設定を確認しています…</p></main>
   if (!view || !data) return <Login key={connection?.book ?? 'setup'} connection={connection} ready={ready}
+    transfer={transfer} cancelTransfer={() => { setTransfer(null); setError('') }}
     busy={busy} error={error || (!online ? '初回接続にはインターネットが必要です。' : '')} connect={fields => { void connect(fields) }}/>;
   const { records, conflicts, cloud } = projection
   const jobs: Job[] = [...data.jobs, ...data.events.flatMap(event => event.kind === 'job' && !data.jobs.some(j => j.id === event.id) ?
