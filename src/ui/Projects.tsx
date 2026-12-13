@@ -12,8 +12,9 @@ export function Projects({ projects, records, start, refresh, jobs, connected, o
   const [query, setQuery] = useState('')
   const [state, setState] = useState('')
   const [category, setCategory] = useState('')
-  const [status, setStatus] = useState('')
+  const [selectedStatus, setStatus] = useState('')
   const statuses = [...new Set(projects.map(p => p.status))].sort()
+  const status = statuses.includes(selectedStatus) ? selectedStatus : ''
   const ordered = [...jobs].sort((a, b) => b.at - a.at)
   const pending = ordered.find(job => job.status === 'queued' || job.status === 'running')
   const last = pending ?? ordered[0]
@@ -39,12 +40,12 @@ export function Projects({ projects, records, start, refresh, jobs, connected, o
     <div className="filters panel">
       <label className="with-icon">検索<div><Search size={17}/><input placeholder="案件名、案件番号、工程" value={query} onChange={e => setQuery(e.target.value)}/></div></label>
       <label>作業状態<select value={state} onChange={e => setState(e.target.value)}><option value="">すべて</option>
-        <option value="active">計測可能</option><option value="paused">休止・保留</option><option value="completed">完了</option><option value="excluded">除外</option></select></label>
+        <option value="active">計測可能</option><option value="paused">休止・保留</option><option value="completed">完了</option></select></label>
       <label>掲示板の状態<select value={status} onChange={e => setStatus(e.target.value)}><option value="">すべて</option>{statuses.map(x => <option key={x}>{x}</option>)}</select></label>
       <label>制作区分<select value={category} onChange={e => setCategory(e.target.value)}><option value="">すべて</option>{categories.map(x => <option key={x} value={x}>{categoryLabel[x]}</option>)}</select></label>
     </div>
     <div className="section-head"><h2>案件 <span className="count">{rows.length}件</span></h2></div>
-    {!rows.length && <section className="panel"><Empty title="表示できる案件がありません"><span>初回は掲示板を取り込んでから案件を更新してください。</span></Empty></section>}
+    {!rows.length && <section className="panel"><Empty title={projects.length ? '条件に合う案件がありません' : '表示できる案件がありません'}/></section>}
     <div className="stack">
       {rows.map(({ project, actual, stages }) => <article className="panel project-card" key={project.id}>
         <div className="project-top"><div><div className="row project-meta"><span>{project.number}</span><CategoryMark value={project.category}/><span className="badge">{project.status}</span></div>

@@ -77,12 +77,14 @@ export function History({ records, catalog, conflicts, save, remove, resolve }: 
 }) {
   const [form, setForm] = useState<WorkRecord | 'new' | null>(null)
   const [deleting, setDeleting] = useState<WorkRecord | null>(null)
-  const [filter, setFilter] = useState({ q: '', category: '', project: '', stage: '', from: '', through: '' })
-  const field = (key: keyof typeof filter) => (value: string) => setFilter(old => ({ ...old, [key]: value }))
+  const [selected, setFilter] = useState({ q: '', category: '', project: '', stage: '', from: '', through: '' })
+  const field = (key: keyof typeof selected) => (value: string) => setFilter(old => ({ ...old, [key]: value }))
   const projects = [...new Map([...records.map(r => [r.subject.projectId, r.subject.project] as const),
     ...catalog.map(p => [p.id, p.name] as const)]).entries()]
-  const stages = [...new Map(records.filter(r => !filter.project || r.subject.projectId === filter.project)
+  const project = projects.some(([id]) => id === selected.project) ? selected.project : ''
+  const stages = [...new Map(records.filter(r => !project || r.subject.projectId === project)
     .map(r => [r.subject.projectId + ':' + r.subject.stageId, r.subject.stage] as const)).entries()]
+  const filter = { ...selected, project, stage: stages.some(([id]) => id === selected.stage) ? selected.stage : '' }
   const visible = records.filter(r => (!filter.category || r.subject.category === filter.category) &&
     (!filter.project || r.subject.projectId === filter.project) && (!filter.stage || r.subject.projectId + ':' + r.subject.stageId === filter.stage) &&
     (!(filter.from || filter.through) || recordSeconds(r, filter.from || undefined, filter.through || undefined) > 0 ||

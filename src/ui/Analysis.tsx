@@ -43,8 +43,8 @@ function EstimateComparison({ label, estimate, actual, complete, remaining, tent
 }
 const difference = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatTime(Math.abs(n))
 
-export function Analysis({ records, catalog, jobs, queue }: {
-  records: WorkRecord[]; catalog: Project[]; jobs: Job[];
+export function Analysis({ records, visibleRecords, catalog, jobs, queue }: {
+  records: WorkRecord[]; visibleRecords: WorkRecord[]; catalog: Project[]; jobs: Job[];
   queue: (task: 'weekly' | 'monthly', period: string, regenerate: boolean) => void
 }) {
   const today = dayAt()
@@ -57,8 +57,10 @@ export function Analysis({ records, catalog, jobs, queue }: {
     startOfDay(through) - startOfDay(from) <= 3653 * 86_400_000
   const period = useMemo(() => valid ? { from, through } : null, [valid, from, through])
   const metrics = useMemo(() => period ? summarize(records, period) : summarize([]), [records, period])
+  const details = useMemo(() => period && visibleRecords.length !== records.length
+    ? summarize(visibleRecords, period) : metrics, [visibleRecords, records.length, metrics, period])
   const points = useMemo(() => period ? timeline(records, period, unit) : [], [records, period, unit])
-  const estimates = useMemo(() => estimateRows(catalog, records), [catalog, records])
+  const estimates = useMemo(() => estimateRows(catalog, visibleRecords), [catalog, visibleRecords])
   const reportDate = daySchema.safeParse(report).success ? (task === 'weekly' ? monday(report) : monthStart(report)) : ''
   const shortRange = (preset: 'week' | 'month' | 'year') => {
     setThrough(today)
@@ -88,7 +90,7 @@ export function Analysis({ records, catalog, jobs, queue }: {
         }))} total={metrics.total}/></section>
       </div>
       <div className="chart-grid">
-        {[{ heading: '案件別の実績', rows: metrics.projects }, { heading: '工程別の実績', rows: metrics.stages }].map(({ heading, rows }) =>
+        {[{ heading: '案件別の実績', rows: details.projects }, { heading: '工程別の実績', rows: details.stages }].map(({ heading, rows }) =>
           <section className="panel chart" key={heading}><h2>{heading}</h2>
             {!rows.length ? <Empty title="対象期間に記録がありません"/> : <table><thead><tr><th>内訳</th><th>時間</th><th>回数</th></tr></thead><tbody>
               {rows.map(row => <tr key={row.id}><td>{row.label}</td><td>{formatTime(row.seconds)}</td><td>{row.count}</td></tr>)}</tbody></table>}

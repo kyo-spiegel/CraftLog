@@ -63,8 +63,8 @@ function TimerCard({ category, catalog, timers, records, now, clock, run }: {
       </div>)}</div>}
   </section>
 }
-export function Home({ catalog, timers, records, now, clock, run, pending }: {
-  catalog: Project[]; timers: Timer[]; records: WorkRecord[]; now: number;
+export function Home({ catalog, timers, records, visibleRecords, now, clock, run, pending }: {
+  catalog: Project[]; timers: Timer[]; records: WorkRecord[]; visibleRecords: WorkRecord[]; now: number;
   clock: 'clock' | 'units'; run: (command: TimerCommand) => void; pending: number
 }) {
   const today = dayAt(now)
@@ -78,7 +78,7 @@ export function Home({ catalog, timers, records, now, clock, run, pending }: {
     return committed + living
   })
   const total = todayTotals[0] + todayTotals[1]
-  const latest = [...records].sort((a, b) => b.day.localeCompare(a.day) || b.updated - a.updated).slice(0, 5)
+  const latest = [...visibleRecords].sort((a, b) => b.day.localeCompare(a.day) || b.updated - a.updated).slice(0, 5)
   return <>
     <div className="page-head"><div><p className="eyebrow">{date} <span>JST</span></p><h1>制作タイマー</h1><p>案件と工程を選んで、作業時間を記録できます。</p></div></div>
     <section className="today" aria-label="本日の制作時間">
@@ -93,7 +93,7 @@ export function Home({ catalog, timers, records, now, clock, run, pending }: {
       timers={timers.filter(t => t.subject.category === category)} records={records} now={now} clock={clock} run={run}/>)}</div>
     <div className="section-head"><h2>最近の記録</h2><a className="text-link" href={hrefFor('history')}>作業履歴<ArrowRight size={16}/></a></div>
     <section className="panel recent" aria-label="最近の記録">
-      {!latest.length ? <Empty title="作業履歴はまだありません"><span>タイマーを終了すると、ここに記録されます。</span></Empty> :
+      {!latest.length ? <Empty title="表示できる作業履歴はありません"><span>タイマーを終了すると、ここに記録されます。</span></Empty> :
         latest.map(r => <div className="recent-item" key={r.id}><CategoryMark value={r.subject.category}/><div><strong>{r.subject.project}</strong><small>{r.subject.stage} · {r.day}</small></div><strong>{formatTime(r.seconds)}</strong></div>)}
     </section>
     {pending > 0 && <p className="muted">{pending} 件の変更を端末に保存しています。</p>}

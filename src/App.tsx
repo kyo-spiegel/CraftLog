@@ -48,6 +48,15 @@ export default function App() {
   const data = view?.data
   const trust = view?.trust
   const projection = useMemo(() => materialize(data?.events ?? []), [data?.events])
+  // Hide project details only. Totals, exports and unfinished timers still use the full ledger.
+  const { visibleCatalog, visibleRecords } = useMemo(() => {
+    const catalog = data?.catalog ?? []
+    const excluded = new Set(catalog.filter(p => p.state === 'excluded').map(p => p.id))
+    return {
+      visibleCatalog: catalog.filter(p => !excluded.has(p.id)),
+      visibleRecords: excluded.size ? projection.records.filter(r => !excluded.has(r.subject.projectId)) : projection.records,
+    }
+  }, [data?.catalog, projection.records])
   const connected = !!session && now < session.expires && session.user.sub === trust?.sub
   const syncLabel = !online ? 'オフライン' : syncing ? '同期中' : !connected ? 'Google に再接続' :
     data?.failed ? '同期を再試行中' : data?.pending.length ? '同期待ち' : data?.initialSync ? '同期済み' : '接続済み'
@@ -275,14 +284,15 @@ export default function App() {
         {message && <Notice>{message}</Notice>}
         {!connected && online && <Notice>端末での計測は続けられます。同期するには <button className="link-button" onClick={reconnect} disabled={busy || !ready}>Google に再接続</button> してください。</Notice>}
         {reminders.map(t => <Notice key={t.id}>{t.subject.project} の計測が {formatTime(timerSeconds(t, now))} 続いています。作業の継続を確認してください。</Notice>)}
-        {page === 'home' && <Home catalog={data.catalog} timers={data.timers} records={records} now={now} clock={data.preferences.clock} run={run} pending={data.pending.length}/>}
-        {page === 'projects' && <Projects projects={data.catalog} records={records} start={async subject => {
+        {page === 'home' && <Home catalog={visibleCatalog} timers={data.timers} records={records} visibleRecords={visibleRecords}
+          now={now} clock={data.preferences.clock} run={run} pending={data.pending.length}/>}
+        {page === 'projects' && <Projects projects={visibleCatalog} records={visibleRecords} start={async subject => {
           if (await run({ kind: 'start', subject })) location.hash = hrefFor('home')
         }} refresh={refreshCatalog} jobs={jobs.filter(job => job.task === 'catalog')}
           connected={connected} online={online} busy={busy || syncing || (online && !connected && !ready)}/>}
-        {page === 'history' && <History records={records} catalog={data.catalog} conflicts={conflicts}
+        {page === 'history' && <History records={visibleRecords} catalog={visibleCatalog} conflicts={conflicts}
           save={save} remove={record => save({ ...record, deleted: true })} resolve={save}/>}
-        {page === 'analysis' && <Analysis records={records} catalog={data.catalog} jobs={jobs} queue={queue}/>}
+        {page === 'analysis' && <Analysis records={records} visibleRecords={visibleRecords} catalog={visibleCatalog} jobs={jobs} queue={queue}/>}
         {page === 'settings' && <Settings data={data} records={records} connection={view.connection} jobs={jobs} cloud={cloud}
           changePreferences={preferences => mutate(local => ({ ...local, preferences }))}
           saveCloud={config => mutate(local => addEvents(local, [{ kind: 'settings', id: uuid(), at: Date.now(), config }]))}

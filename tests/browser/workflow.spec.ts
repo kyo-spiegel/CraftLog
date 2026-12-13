@@ -8,7 +8,7 @@ import { type LedgerEvent } from '../../src/core/model'
 const book = 'fixture-spreadsheet-account-01'
 const email = 'owner@example.invalid'
 
-async function mockGoogle(context: BrowserContext, identity = email, accepted = true) {
+async function mockGoogle(context: BrowserContext, identity = email, accepted = true, catalog = exampleProjects) {
   const saved: string[][] = []
   await context.route('https://accounts.google.com/gsi/client', route => route.fulfill({
     contentType: 'application/javascript',
@@ -33,7 +33,7 @@ async function mockGoogle(context: BrowserContext, identity = email, accepted = 
     }
     if (url.includes(':batchGet')) return route.fulfill({ json: { valueRanges: [
       { values:[signatures.Events, ...saved] },
-      { values:[signatures.Catalog, ...exampleProjects.map((project, i) => [project.id, JSON.stringify(i ? project : {
+      { values:[signatures.Catalog, ...catalog.map((project, i) => [project.id, JSON.stringify(i ? project : {
         ...project, estimate: { min: 43200, max: 43200 }, remainingEstimate: { min: 14400, max: 21600 }, tentative: true,
       })])] },
       { values:[signatures.Jobs] }, { values:[signatures.Errors, ...[1, 2].map(at => [String(at), JSON.stringify({
@@ -54,6 +54,48 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Google でログイン' }).click()
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
+
+test('除外案件は同期後に非表示になり、解除すると過去の記録も戻る', async ({ page, context }) => {
+  const catalog = structuredClone(exampleProjects)
+  catalog[0].state = 'paused'
+  catalog[1].state = 'completed'
+  const saved = await mockGoogle(context, email, true, catalog)
+  await login(page)
+  await nav(page, '作業履歴').click()
+  await page.getByRole('button', { name: '手動登録' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: '案件', exact: true }).selectOption('digital-alpha')
+  await form.getByLabel('実作業時間（秒）').fill('360')
+  await form.getByRole('button', { name: '保存', exact: true }).click()
+  await expect.poll(() => saved.length).toBe(1)
+  const sync = page.getByRole('banner').getByRole('button', { name: '今すぐ同期' })
+  const main = page.getByRole('main')
+  await expect(main.getByRole('row').filter({ hasText: '月の壁紙' })).toContainText('6分')
+  catalog[2].state = 'excluded'
+  catalog[2].status = '除外'
+  await sync.click()
+  await expect(main).not.toContainText('月の壁紙')
+  await page.getByRole('button', { name: '手動登録' }).click()
+  await expect(form.locator('select').first()).not.toContainText('月の壁紙')
+  await form.press('Escape')
+  await nav(page, '案件').click()
+  await expect(main.locator('.project-card')).toHaveCount(2)
+  await expect(main).not.toContainText(/月の壁紙|除外/)
+  await page.getByPlaceholder('案件名、案件番号、工程').fill('CL-201')
+  await expect(main.locator('.project-card')).toHaveCount(0)
+  await nav(page, 'ホーム').click()
+  await expect(page.getByLabel('本日の制作時間')).toContainText('6分')
+  await expect(main).not.toContainText('月の壁紙')
+  await nav(page, '分析').click()
+  await expect(main.locator('.metric').first()).toContainText('6分')
+  await expect(main).not.toContainText(/月の壁紙|ラフ/)
+  catalog[2] = exampleProjects[2]
+  await sync.click()
+  await expect(main).toContainText('月の壁紙')
+  await nav(page, '作業履歴').click()
+  await expect(main.getByRole('row').filter({ hasText: '月の壁紙' })).toContainText('6分')
+  expect(saved).toHaveLength(1)
+})
 
 test('案件更新の再接続、結果の即時確認、未取込の通知と依頼の重複防止', async ({ page, context }) => {
   const saved = await mockGoogle(context)
