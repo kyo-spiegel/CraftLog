@@ -3,8 +3,9 @@ import App from './App'
 import './styles.css'
 
 if (self === top) {
-  if (location.pathname === import.meta.env.BASE_URL + 'connect.html') {
-    history.replaceState(null, '', import.meta.env.BASE_URL + (location.hash || '#/settings'))
+  // Keep the entry URL on reload, even while an old worker controls the app root.
+  if (location.pathname === import.meta.env.BASE_URL + 'connect.html' && !location.hash) {
+    history.replaceState(null, '', '#/settings')
   }
   createRoot(document.getElementById('root')!).render(<App/>)
   if (import.meta.env.PROD && 'serviceWorker' in navigator) {

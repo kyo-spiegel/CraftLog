@@ -55,6 +55,32 @@ async function login(page: Page) {
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
 
+test('古い画面がキャッシュに残っていても設定リンクを再読み込みするとQRボタンが使える', async ({ page, context }) => {
+  await mockGoogle(context)
+  await login(page)
+  await expect(nav(page, '設定')).toBeVisible()
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBeTruthy()
+  // Stand in for an earlier installed shell that has no QR feature.
+  await page.evaluate(async () => {
+    const key = (await caches.keys()).find(key => key.startsWith('craftlog-shell:/CraftLog/:'))!
+    const cache = await caches.open(key)
+    await cache.put('./index.html', new Response('<h1>旧バージョン</h1>', { headers: { 'Content-Type': 'text/html;charset=utf-8' } }))
+  })
+  const settings = await context.newPage()
+  await settings.goto(new URL('connect.html', page.url()).href)
+  const button = settings.getByRole('button', { name: 'スマホ用QRコードを表示' })
+  await expect(button).toBeInViewport()
+  await settings.reload()
+  await expect(button).toBeInViewport()
+  await expect(settings).toHaveURL(/\/connect\.html#\/settings$/)
+  await button.click()
+  await expect(settings.getByRole('img', { name: '接続設定のQRコード' })).toBeVisible()
+  await page.goto('./#/settings')
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'スマホ用QRコードを表示' })).toBeInViewport()
+})
+
 test('QR画像から別端末で設定を引き継ぎ、本人認証して初めて案件を表示する', async ({ page, context, browser }, info) => {
   await mockGoogle(context)
   await login(page)
@@ -69,6 +95,11 @@ test('QR画像から別端末で設定を引き継ぎ、本人認証して初め
   await expect(page.locator('.error-list li')).toHaveCount(1)
   const button = page.getByRole('button', { name: 'スマホ用QRコードを表示' })
   await expect(button).toBeInViewport()
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await context.setOffline(true)
+  await page.reload()
+  await expect(button).toBeInViewport()
+  await context.setOffline(false)
   await page.screenshot({ path: info.outputPath('settings.png') })
   await button.click()
   const dialog = page.getByRole('dialog')
