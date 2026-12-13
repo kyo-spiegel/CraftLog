@@ -8,7 +8,7 @@ import { recordChange, timerSeconds, timerTransition, manualTime, type TimerComm
 import { closedPeriod, summarize, timeline } from '../src/core/stats'
 import { recordSeconds, parseLocal } from '../src/core/time'
 import { activateDevice, emptyData, getProfile, lockDevice, updateProfile } from '../src/core/store'
-import { matchBoard, parseEstimate, type BoardConfig } from '../gas/src/board-model'
+import { matchBoard, parseBoardEstimate, parseEstimate, type BoardConfig } from '../gas/src/board-model'
 import { publishTotals, totalRows } from '../gas/src/board'
 import { eligibleJobs, scheduledJobs } from '../gas/src/jobs'
 import { boardTotalsHeader, signatures } from '../src/core/layout'
@@ -88,6 +88,19 @@ test('同一区分の実作業区間だけを比較し、休憩と別区分を�
   assert.equal(overlaps([base, { ...other, subject: subjectOf(digital, digital.stages[0]) }]).length, 0)
   assert.equal(overlaps([base, { ...other, segments: [[start + 4000, start + 8000]] }]).length, 0)
 })
+test('仮の時間と初回の目安を区別し、残り時間を比較の基準に使わない', () => {
+  const estimate = { min: 43200, max: 43200 }
+  const remainingEstimate = { min: 14400, max: 21600 }
+  assert.deepEqual(parseBoardEstimate('残り４〜６時間（仮、初回の目安１２時間）', 'hours'),
+    { estimate, remainingEstimate, tentative: true })
+  assert.deepEqual(parseBoardEstimate('4～6時間（仮）', 'hours'),
+    { estimate: remainingEstimate, remainingEstimate: undefined, tentative: true })
+  assert.deepEqual(parseBoardEstimate('残り ４～６時間', 'hours', estimate)?.estimate, estimate)
+  assert.equal(parseBoardEstimate('残り4〜6時間', 'hours')?.estimate, null)
+  assert.equal(parseBoardEstimate('残り6〜4時間（仮）', 'hours'), null)
+  assert.equal(parseBoardEstimate('残り4時間（初回未定）', 'hours'), null)
+  assert.equal(parseBoardEstimate('4時間（別途2時間）', 'hours'), null)
+})
 test('掲示板の番号変更・除外・工程の改名で実績が失われない', () => {
   assert.deepEqual(parseEstimate('初回３〜４時間', 'hours'), { min: 10800, max: 14400 })
   assert.deepEqual(parseEstimate('03:45:10', 'hours'), { min: 13510, max: 13510 })
@@ -102,6 +115,15 @@ test('掲示板の番号変更・除外・工程の改名で実績が失われ�
   assert.equal(catalog[0].number, 'NEW-12')
   assert.equal(catalog[0].stages[1].archived, true)
   assert.equal(totalRows(catalog, [base])[0][5], 10)
+  const imported = matchBoard(config, [{ ...row, estimate: '残り2時間（仮、初回の目安4時間）' }], registry, catalog)
+  assert.equal(imported.estimateErrors, 0)
+  assert.deepEqual(imported.issues, [])
+  assert.equal(imported.catalog[0].remainingEstimate?.min, 7200)
+  assert.equal(imported.catalog[0].estimate?.max, 14400)
+  assert.equal(imported.catalog[0].tentative, true)
+  const invalid = (estimate: string) => matchBoard(config, [{ ...row, estimate }], registry, catalog)
+  assert.equal(invalid('未確定').estimateErrors, 1)
+  assert.notDeepEqual(invalid('未確定').issues, invalid('確認中').issues)
   assert.equal(matchBoard(config, [{ ...row, anchor: 'unrecognized' }], registry, catalog).catalog[0].state, 'excluded')
 })
 test('架空の実績を書き戻すのは承認された4列だけで、違うタブ・数式・共有先を拒否する', () => {

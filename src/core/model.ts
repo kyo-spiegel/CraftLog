@@ -17,6 +17,7 @@ const stageSchema = z.object({ id: identifier, name: text, estimate, archived: z
 export const projectSchema = z.object({
   id: identifier, number: text, name: text, category: categorySchema, status: text,
   state: z.enum(['active', 'paused', 'completed', 'excluded']), estimate,
+  remainingEstimate: estimate.optional(), tentative: z.boolean().optional(),
   brief: z.string().max(1000).optional(), stages: z.array(stageSchema).max(100),
 }).refine(p => new Set(p.stages.map(s => s.id)).size === p.stages.length)
 export type Project = z.infer<typeof projectSchema>

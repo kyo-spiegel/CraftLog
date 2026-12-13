@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, readdir, readFile, writeFile } from 'node:fs/promises'
+
+// Online entry point for setup, even if an older offline shell still controls the root URL.
+await copyFile('dist/index.html', 'dist/connect.html')
 
 const files = (await readdir('dist', { recursive: true })).map(file => file.replaceAll('\\', '/'))
   .filter(file => file === 'index.html' || /\.(js|css|svg|png|webmanifest)$/.test(file) && file !== 'sw.js')

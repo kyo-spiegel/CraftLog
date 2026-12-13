@@ -12,7 +12,7 @@ const configSchema = z.object({
 })
 export function readBoard(book: GoogleAppsScript.Spreadsheet.Spreadsheet, prior: Project[], props: GoogleAppsScript.Properties.Properties) {
   const boardId = props.getProperty('BOARD_ID')
-  if (!boardId) return { catalog: prior, unmatched: 0, estimateErrors: 0, unknownStatus: 0 }
+  if (!boardId) return { catalog: prior, unmatched: 0, estimateErrors: 0, unknownStatus: 0, issues: [] }
   if (boardId === book.getId()) throw new Error('制作依頼掲示板と保存先には別のファイルを指定してください。')
   const config: BoardConfig = configSchema.parse(JSON.parse(props.getProperty('BOARD_MAPPING') ?? '{}'))
   const sheet = SpreadsheetApp.openById(boardId).getSheetByName(config.tab)

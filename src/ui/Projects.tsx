@@ -38,7 +38,13 @@ export function Projects({ projects, records, start, refresh, jobs }: {
       {rows.map(({ project, actual, stages }) => <article className="panel project-card" key={project.id}>
         <div className="project-top"><div><div className="row project-meta"><span>{project.number}</span><CategoryMark value={project.category}/><span className="badge">{project.status}</span></div>
           <h2>{project.name}</h2><GoogleLink url={project.brief}>制作依頼書</GoogleLink></div>
-          <dl className="spec"><div><dt>見積もり</dt><dd>{estimateText(project.estimate)}</dd></div><div><dt>実績</dt><dd>{formatTime(actual)}</dd></div></dl></div>
+          <dl className="spec">
+            <div><dt>{project.remainingEstimate ? '初回見積もり' : '見積もり'}</dt>
+              <dd>{estimateText(project.estimate)}{!project.remainingEstimate && project.tentative && '（仮）'}</dd></div>
+            {project.remainingEstimate && <div><dt>掲示板の残り時間</dt>
+              <dd>{estimateText(project.remainingEstimate)}{project.tentative && '（仮）'}</dd></div>}
+            <div><dt>実績</dt><dd>{formatTime(actual)}</dd></div>
+          </dl></div>
         <details><summary>制作工程 <span>{stages.length}件</span></summary>
           <div className="stage-list">{stages.map(({ stage, actual: stageActual }) => <div className="stage-item" key={stage.id}>
             <div><strong>{stage.name}</strong><small>見積もり {estimateText(stage.estimate)} · 実績 {formatTime(stageActual)}</small></div>

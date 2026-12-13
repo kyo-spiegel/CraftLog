@@ -49,10 +49,12 @@ function render(id: string, task: 'weekly' | 'monthly', start: string, records: 
   }
   body.appendParagraph('見積もりと累計実績').setHeading(DocumentApp.ParagraphHeading.HEADING1)
   body.appendParagraph('対象期間に実績のある案件を、期間末までの累計で比較します。完了区分はレポート生成時点の掲示板を使用します。')
-  const compare = (name: string, estimate: Project['estimate'], actual: number, complete: boolean) => {
+  const compare = (name: string, estimate: Project['estimate'], actual: number, complete: boolean, project?: Project) => {
     const error = estimate ? estimate.min === estimate.max ? delta(actual - estimate.max) :
       delta(actual - estimate.max) + '〜' + delta(actual - estimate.min) : '—'
-    return [name, estimateLabel(estimate), format(actual), error, complete ? '完了' : '途中経過']
+    const remaining = project?.remainingEstimate
+    const label = remaining ? '初回 ' + estimateLabel(estimate) + '\n生成時の残り ' + estimateLabel(remaining) : estimateLabel(estimate)
+    return [name, label + (project?.tentative ? '（仮）' : ''), format(actual), error, complete ? '完了' : '途中経過']
   }
   const reports = estimateRows(catalog, records.flatMap(record => {
     if (record.day > period.through) return []
@@ -64,7 +66,7 @@ function render(id: string, task: 'weekly' | 'monthly', start: string, records: 
     ...reports.flatMap(({ project: p, stages }) => {
       const complete = p.state === 'completed'
       return [
-        compare(p.name, p.estimate, beforeEnd.projects.find(group => group.id === p.id)?.seconds ?? 0, complete),
+        compare(p.name, p.estimate, beforeEnd.projects.find(group => group.id === p.id)?.seconds ?? 0, complete, p),
         ...stages.map(({ stage }) => compare('↳ ' + stage.name, stage.estimate,
           beforeEnd.stages.find(group => group.id === p.id + ':' + stage.id)?.seconds ?? 0, complete)),
       ]

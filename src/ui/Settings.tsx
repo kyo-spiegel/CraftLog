@@ -66,8 +66,17 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [askLogout, setAskLogout] = useState(false)
+  const shown = new Set<string>()
+  const errors = [...data.errors, ...data.cloudErrors].sort((a, b) => b.at - a.at).filter(({ message }) => {
+    if (!message.startsWith('掲示板取込　')) return true
+    if (shown.has(message)) return false
+    shown.add(message)
+    return true
+  })
   return <>
-    <div className="page-head"><div><h1>設定</h1><p>Google 接続、表示、レポート、バックアップを管理します。</p></div></div>
+    <div className="page-head wrap"><div><h1>設定</h1><p>Google 接続、表示、レポート、バックアップを管理します。</p></div>
+      <TransferButton connection={connection}/>
+    </div>
     {message && <Notice>{message}</Notice>}{error && <Notice error>{error}</Notice>}
     <div className="settings-grid">
       <section className="panel chart"><h2><Shield size={19}/>Google と同期</h2>
@@ -80,7 +89,6 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
         <div className="row wrap"><button className="secondary" onClick={connected ? refresh : connect}>
           <RefreshCw size={16}/>{connected ? '今すぐ同期' : 'Google に再接続'}</button>
           <button className="quiet" onClick={() => setAskLogout(true)}><LogOut size={16}/>ログアウト</button></div>
-        <TransferButton connection={connection}/>
         <p>保存先を変更する場合はログアウトし、ログイン画面の接続設定を開きます。</p>
       </section>
       <section className="panel chart"><h2>端末の設定</h2>
@@ -141,8 +149,8 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
       </section>
     </div>
     <section className="panel chart"><h2>エラー履歴</h2>
-      {!data.errors.length && !data.cloudErrors.length ? <p>記録されたエラーはありません。</p> : <ul className="error-list">
-        {[...data.errors, ...data.cloudErrors].sort((a, b) => b.at - a.at).slice(0, 30).map((item, i) =>
+      {!errors.length ? <p>記録されたエラーはありません。</p> : <ul className="error-list">
+        {errors.slice(0, 30).map((item, i) =>
           <li key={i}><time>{localInput(item.at).replace('T', ' ')}</time> {item.message}</li>)}</ul>}
     </section>
     {askLogout && <Modal title="この端末からログアウトしますか" onClose={() => setAskLogout(false)}>

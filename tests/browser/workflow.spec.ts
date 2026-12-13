@@ -33,8 +33,12 @@ async function mockGoogle(context: BrowserContext, identity = email, accepted = 
     }
     if (url.includes(':batchGet')) return route.fulfill({ json: { valueRanges: [
       { values:[signatures.Events, ...saved] },
-      { values:[signatures.Catalog, ...exampleProjects.map(project => [project.id, JSON.stringify(project)])] },
-      { values:[signatures.Jobs] }, { values:[signatures.Errors] },
+      { values:[signatures.Catalog, ...exampleProjects.map((project, i) => [project.id, JSON.stringify(i ? project : {
+        ...project, estimate: { min: 43200, max: 43200 }, remainingEstimate: { min: 14400, max: 21600 }, tentative: true,
+      })])] },
+      { values:[signatures.Jobs] }, { values:[signatures.Errors, ...[1, 2].map(at => [String(at), JSON.stringify({
+        at, message: '掲示板取込　ID未照合 0 件、見積もり形式未対応 1 件、未定義の状態 0 件。',
+      })])] },
     ] } })
     return route.fulfill({ status:404 })
   })
@@ -54,8 +58,19 @@ const nav = (page: Page, target: string) => page.getByRole('navigation').getByRo
 test('QR画像から別端末で設定を引き継ぎ、本人認証して初めて案件を表示する', async ({ page, context, browser }, info) => {
   await mockGoogle(context)
   await login(page)
-  await nav(page, '設定').click()
-  await page.getByRole('button', { name: 'スマホ用QRコードを表示' }).click()
+  await nav(page, '案件').click()
+  await expect(page.getByText('初回見積もり')).toBeVisible()
+  await expect(page.getByText('4時間 〜 6時間（仮）')).toBeVisible()
+  await nav(page, '分析').click()
+  const comparison = page.getByRole('row', { name: /青いしおり/ })
+  await expect(comparison.getByRole('cell', { name: /初回 12時間.*残り 4時間 〜 6時間（仮）/ })).toBeVisible()
+  await expect(comparison.getByRole('cell', { name: '−12時間', exact: true })).toBeVisible()
+  await page.goto('./connect.html')
+  await expect(page.locator('.error-list li')).toHaveCount(1)
+  const button = page.getByRole('button', { name: 'スマホ用QRコードを表示' })
+  await expect(button).toBeInViewport()
+  await page.screenshot({ path: info.outputPath('settings.png') })
+  await button.click()
   const dialog = page.getByRole('dialog')
   const image = dialog.getByRole('img', { name: '接続設定のQRコード' })
   await expect(image).toBeVisible()
@@ -63,7 +78,7 @@ test('QR画像から別端末で設定を引き継ぎ、本人認証して初め
   const url = jsQR(new Uint8ClampedArray(data), width, height)?.data
   expect(url).toBeTruthy()
   const link = new URL(url!)
-  expect(link.origin + link.pathname).toBe(new URL('./', page.url()).href)
+  expect(link.origin + link.pathname).toBe(new URL('./connect.html', page.url()).href)
   expect(link.search).toBe('')
   expect(link.hash).toMatch(/^#\/setup\/1\/[\w-]+$/)
   const pin = (await dialog.locator('strong').innerText()).replace(/\s/g, '')

@@ -25,8 +25,8 @@ function Bars({ rows, total }: { rows: Bar[]; total?: number }) {
     <progress value={row.seconds} max={max} aria-label={row.label + ' ' + formatTime(row.seconds)} className={row.id === 'digital' ? 'digital' : 'craft'}/>
   </div>)}</div>
 }
-function EstimateComparison({ label, estimate, actual, complete }: {
-  label: string; estimate: Project['estimate']; actual: number; complete: boolean
+function EstimateComparison({ label, estimate, actual, complete, remaining, tentative }: {
+  label: string; estimate: Project['estimate']; actual: number; complete: boolean; remaining?: Project['estimate']; tentative?: boolean
 }) {
   const max = Math.max(1, estimate?.max ?? 0, actual)
   const diff = !estimate ? '' : estimate.min === estimate.max ? difference(actual - estimate.max) :
@@ -35,7 +35,9 @@ function EstimateComparison({ label, estimate, actual, complete }: {
     Math.round(100 * actual / estimate.max) + '%' :
     Math.round(100 * actual / estimate.max) + '〜' + Math.round(100 * actual / estimate.min) + '%'
   return <tr><td>{label}<small>{complete ? '完了' : '途中経過'}</small></td>
-    <td>{estimateText(estimate)}{estimate && <progress max={max} value={estimate.max} aria-label={label + ' 見積もり上限'} className="craft"/>}</td>
+    <td>{remaining && '初回 '}{estimateText(estimate)}{!remaining && tentative && '（仮）'}
+      {estimate && <progress max={max} value={estimate.max} aria-label={label + ' 見積もり上限'} className="craft"/>}
+      {remaining && <small>残り {estimateText(remaining)}{tentative && '（仮）'}</small>}</td>
     <td>{formatTime(actual)}<progress max={max} value={actual} aria-label={label + ' 実績'} className="digital"/></td>
     <td>{diff || '—'}</td><td>{rate}</td></tr>
 }
@@ -97,7 +99,8 @@ export function Analysis({ records, catalog, jobs, queue }: {
       {!estimates.length ? <Empty title="案件がありません"/> : <div className="table-overflow"><table><thead><tr>
         <th>案件・工程</th><th>見積もり</th><th>実績</th><th>差</th><th>消化率</th></tr></thead>
         <tbody>{estimates.flatMap(({ project: p, actual, stages }) => [
-          <EstimateComparison key={p.id} label={p.name} estimate={p.estimate} actual={actual} complete={p.state === 'completed'}/>,
+          <EstimateComparison key={p.id} label={p.name} estimate={p.estimate} remaining={p.remainingEstimate}
+            tentative={p.tentative} actual={actual} complete={p.state === 'completed'}/>,
           ...stages.map(s => <EstimateComparison key={p.id + ':' + s.stage.id} label={'↳ ' + s.stage.name} estimate={s.stage.estimate}
             actual={s.actual} complete={p.state === 'completed'}/>),
         ])}</tbody></table></div>}</section>

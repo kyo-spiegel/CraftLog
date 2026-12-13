@@ -119,24 +119,33 @@ function saveJob(book: Book, job: Job) {
   else tab.appendRow([job.id, JSON.stringify(job)])
   SpreadsheetApp.flush()
 }
-function errorLog(book: Book, message: string) {
+function errorLog(book: Book, message: string, dedupeRecent = true) {
   const tab = sheet(book, 'errors')
   const last = tab.getLastRow()
-  if (last > 1) {
+  if (dedupeRecent && last > 1) {
     const old = JSON.parse(String(tab.getRange(last, 2).getValue())) as { at: number; message: string }
     if (old.message === message && Date.now() - old.at < 3_600_000) return
   }
   tab.appendRow([newId(), JSON.stringify({ at: Date.now(), message })])
   if (tab.getLastRow() > 301) tab.deleteRows(2, tab.getLastRow() - 301)
 }
+const boardFormat = 'estimates-v2'
 function updateCatalog(book: Book, catalog: ReturnType<typeof readCatalog>) {
-  const updated = readBoard(book, catalog, props())
-  const { unmatched, estimateErrors, unknownStatus } = updated
-  if (unmatched + estimateErrors + unknownStatus) errorLog(book,
-    '掲示板取込　ID未照合 ' + unmatched + ' 件、見積もり形式未対応 ' + estimateErrors + ' 件、未定義の状態 ' + unknownStatus + ' 件。')
+  const p = props()
+  const updated = readBoard(book, catalog, p)
+  const { unmatched, estimateErrors, unknownStatus, issues } = updated
+  const last = p.getProperty('BOARD_ISSUES_HASH')
+  if (issues.length) {
+    const hash = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(issues)))
+    if (last !== hash) {
+      errorLog(book, '掲示板取込　ID未照合 ' + unmatched + ' 件、見積もり形式未対応 ' + estimateErrors + ' 件、未定義の状態 ' + unknownStatus + ' 件。', false)
+      p.setProperty('BOARD_ISSUES_HASH', hash)
+    }
+  } else if (last) p.deleteProperty('BOARD_ISSUES_HASH')
   if (JSON.stringify(updated.catalog) !== JSON.stringify(catalog)) {
     replaceRows(sheet(book, 'catalog'), updated.catalog.map(p => [p.id, JSON.stringify(p)]), 2)
   }
+  if (p.getProperty('BOARD_FORMAT') !== boardFormat) p.setProperty('BOARD_FORMAT', boardFormat)
   return updated.catalog
 }
 export function refreshBoard() {
@@ -173,7 +182,8 @@ export function worker() {
     const dataset = materialize(ledger)
     const { records, cloud } = dataset
     let catalog = readCatalog(book)
-    if (now - Number(p.getProperty('BOARD_LAST_READ')) >= 3_600_000 && p.getProperty('BOARD_ID')) {
+    if (p.getProperty('BOARD_ID') && (p.getProperty('BOARD_FORMAT') !== boardFormat ||
+        now - Number(p.getProperty('BOARD_LAST_READ')) >= 3_600_000)) {
       try {
         catalog = updateCatalog(book, catalog)
         p.setProperty('BOARD_LAST_READ', String(now))

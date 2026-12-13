@@ -8,7 +8,7 @@ import { Modal, Notice } from './common'
 export function TransferButton({ connection }: { connection: Connection }) {
   const [show, setShow] = useState(false)
   return <>
-    <button className="secondary transfer-button" onClick={() => setShow(true)}>
+    <button className="primary transfer-button" onClick={() => setShow(true)}>
       <QrCode size={18}/>スマホ用QRコードを表示
     </button>
     {show && <Modal title="スマホに接続設定を引き継ぐ" onClose={() => setShow(false)}>
@@ -33,7 +33,7 @@ function TransferCode({ connection }: { connection: Connection }) {
   }, [connection.email, connection.book, connection.client, connection.project, connection.pickerKey])
   if (failed) return <Notice error>QRコードを作成できません。接続設定とブラウザを確認してください。</Notice>
   if (!qr) return <Notice>{qr === null ? '有効期限を過ぎました。閉じてからもう一度表示してください。' : 'QRコードを作成しています…'}</Notice>
-  const url = new URL(import.meta.env.BASE_URL, location.origin).href + qr.fragment
+  const url = new URL(import.meta.env.BASE_URL + 'connect.html', location.origin).href + qr.fragment
   return <div className="transfer-code">
     <p>スマホのカメラで読み取り、Chrome で開いてください。</p>
     <QRCodeSVG role="img" aria-label="接続設定のQRコード" value={url} size={360} level="M" marginSize={4}/>

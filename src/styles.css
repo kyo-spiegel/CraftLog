@@ -153,7 +153,7 @@ progress.digital{color:var(--mint)}
 .project-card,.chart,.review-list{padding:17px}
 .project-top,.stage-item{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .project-top h2{margin:6px 0 8px}.project-meta{flex-wrap:wrap;color:var(--muted);font-size:.84rem}
-.spec{display:flex;gap:14px;margin:0}.spec>div{min-width:85px}
+.spec{display:flex;flex-wrap:wrap;gap:14px;margin:0}.spec>div{min-width:85px}
 .spec dt,.settings-list dt{color:var(--muted);font-size:.84rem}.spec dd,.settings-list dd{margin:4px 0 0;font-weight:650}
 details{border-top:1px solid var(--line);padding-top:10px;margin-top:13px}
 summary{cursor:pointer;font-weight:650}summary span{color:var(--muted);font-size:.83rem;margin-left:5px}
@@ -185,7 +185,7 @@ dialog p{margin-bottom:11px}.dialog-actions{display:flex;gap:8px;justify-content
 .login-form{margin-top:5px}.login-note{display:flex;gap:7px;color:var(--muted);align-items:center;font-size:.82rem;margin-top:7px}
 .google-button{width:100%}.google-button span{border-radius:50%;display:grid;place-items:center;width:20px;height:20px;color:#3e61ae;background:#fff;font-size:.84rem;font-weight:800}
 .login-edit{justify-self:start}
-.transfer-button{margin:12px 0 6px}
+.transfer-button{align-self:center}
 .transfer-code{display:grid;justify-items:center;gap:12px;text-align:center}
 .transfer-code p{margin:0;color:var(--ink)}
 .transfer-code svg{width:min(100%,360px,50dvh);height:auto;border-radius:8px}
