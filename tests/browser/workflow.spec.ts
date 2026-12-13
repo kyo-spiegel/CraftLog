@@ -55,6 +55,35 @@ async function login(page: Page) {
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
 
+test('案件更新の再接続、結果の即時確認、未取込の通知と依頼の重複防止', async ({ page, context }) => {
+  const saved = await mockGoogle(context)
+  await login(page)
+  await nav(page, '案件').click()
+  await expect(page.getByText('青いしおり', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Google に再接続して更新' }).click()
+  await expect(page.getByText(/更新依頼を送信しました/)).toBeVisible()
+  expect(saved).toHaveLength(1)
+  const [id, json] = saved[0]
+  expect(JSON.parse(json).task).toBe('catalog')
+  await context.route('https://sheets.googleapis.com/**', async route => {
+    if (!route.request().url().includes(':batchGet')) return route.fallback()
+    const project = { ...exampleProjects[0], name: '更新後のしおり' }
+    const job = { id, task: 'catalog', status: 'done', at: Date.now(), attempts: 1,
+      period: '2026-12-14', message: '未取込 1件（EX-4）。照合キーを確認してください。' }
+    await route.fulfill({ json: { valueRanges: [
+      { values: [signatures.Events, ...saved] },
+      { values: [signatures.Catalog, [project.id, JSON.stringify(project)]] },
+      { values: [signatures.Jobs, [id, JSON.stringify(job)]] }, { values: [signatures.Errors] },
+    ] } })
+  })
+  await page.getByRole('button', { name: '更新状況を確認' }).click()
+  await expect(page.getByText('更新後のしおり', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('未取込 1件（EX-4）')
+  await expect(page.getByRole('button', { name: '案件を更新' })).toBeEnabled()
+  expect(saved).toHaveLength(1)
+})
+
 test('古い画面がキャッシュに残っていても設定リンクを再読み込みするとQRボタンが使える', async ({ page, context }) => {
   await mockGoogle(context)
   await login(page)

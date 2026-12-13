@@ -4,6 +4,7 @@ import { daySchema, eventSchema, projectSchema, jobSchema, type Job, type JobEve
 import { materialize, mergeEvents, overlaps } from '../../src/core/ledger'
 import { addDays, dayAt, monday, monthStart } from '../../src/core/time'
 import { publishTotals, readBoard, replaceRows } from './board'
+import { catalogResult } from './board-model'
 import { assertPrivate, driveFiles, managedFiles, privateFolder, pruneBackups } from './files'
 import { createReport } from './report'
 import { eligibleJobs, scheduledJobs } from './jobs'
@@ -129,7 +130,7 @@ function errorLog(book: Book, message: string, dedupeRecent = true) {
   tab.appendRow([newId(), JSON.stringify({ at: Date.now(), message })])
   if (tab.getLastRow() > 301) tab.deleteRows(2, tab.getLastRow() - 301)
 }
-const boardFormat = 'estimates-v2'
+const boardFormat = 'estimates-v3'
 function updateCatalog(book: Book, catalog: ReturnType<typeof readCatalog>) {
   const p = props()
   const updated = readBoard(book, catalog, p)
@@ -146,7 +147,7 @@ function updateCatalog(book: Book, catalog: ReturnType<typeof readCatalog>) {
     replaceRows(sheet(book, 'catalog'), updated.catalog.map(p => [p.id, JSON.stringify(p)]), 2)
   }
   if (p.getProperty('BOARD_FORMAT') !== boardFormat) p.setProperty('BOARD_FORMAT', boardFormat)
-  return updated.catalog
+  return updated
 }
 export function refreshBoard() {
   return serial(() => {
@@ -185,7 +186,7 @@ export function worker() {
     if (p.getProperty('BOARD_ID') && (p.getProperty('BOARD_FORMAT') !== boardFormat ||
         now - Number(p.getProperty('BOARD_LAST_READ')) >= 3_600_000)) {
       try {
-        catalog = updateCatalog(book, catalog)
+        catalog = updateCatalog(book, catalog).catalog
         p.setProperty('BOARD_LAST_READ', String(now))
       } catch { errorLog(book, '掲示板が取得できませんでした。接続設定、権限、見出し、固定ID対照表を確認してください。') }
     }
@@ -233,9 +234,10 @@ export function worker() {
           if (!p.getProperty('BOARD_ID')) {
             saveJob(book, { ...job, status: 'failed', attempts: 5, message: '掲示板が設定されていません。' })
           } else {
-            catalog = updateCatalog(book, catalog)
+            const result = updateCatalog(book, catalog)
+            catalog = result.catalog
             p.setProperty('BOARD_LAST_READ', String(Date.now()))
-            saveJob(book, { ...job, status: 'done', at: Date.now() })
+            saveJob(book, { ...job, status: 'done', at: Date.now(), message: catalogResult(result.issues) })
           }
           continue
         }

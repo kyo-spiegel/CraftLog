@@ -8,7 +8,7 @@ import { recordChange, timerSeconds, timerTransition, manualTime, type TimerComm
 import { closedPeriod, summarize, timeline } from '../src/core/stats'
 import { recordSeconds, parseLocal } from '../src/core/time'
 import { activateDevice, emptyData, getProfile, lockDevice, updateProfile } from '../src/core/store'
-import { matchBoard, parseBoardEstimate, parseEstimate, type BoardConfig } from '../gas/src/board-model'
+import { catalogResult, matchBoard, parseBoardEstimate, parseEstimate, type BoardConfig } from '../gas/src/board-model'
 import { publishTotals, totalRows } from '../gas/src/board'
 import { eligibleJobs, scheduledJobs } from '../gas/src/jobs'
 import { boardTotalsHeader, signatures } from '../src/core/layout'
@@ -100,6 +100,13 @@ test('仮の時間と初回の目安を区別し、残り時間を比較の基�
   assert.equal(parseBoardEstimate('残り6〜4時間（仮）', 'hours'), null)
   assert.equal(parseBoardEstimate('残り4時間（初回未定）', 'hours'), null)
   assert.equal(parseBoardEstimate('4時間（別途2時間）', 'hours'), null)
+})
+test('実測予定・作業範囲の注記に対応し、未取込の案件番号を通知する', () => {
+  assert.deepEqual(parseBoardEstimate('試作で実測（CraftLog）', 'hours'), { estimate: null })
+  assert.deepEqual(parseBoardEstimate('1〜2時間（調整・検査込み、目安）', 'hours')?.estimate, { min: 3600, max: 7200 })
+  assert.equal(parseBoardEstimate('1時間（追加30分込み）', 'hours'), null)
+  assert.equal(catalogResult(['estimate:test']), undefined)
+  assert.match(catalogResult(['id:EX-1', 'id:EX-2', 'status:other'])!, /未取込 2件（EX-1、EX-2）/)
 })
 test('掲示板の番号変更・除外・工程の改名で実績が失われない', () => {
   assert.deepEqual(parseEstimate('初回３〜４時間', 'hours'), { min: 10800, max: 14400 })

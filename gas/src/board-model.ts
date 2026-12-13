@@ -24,6 +24,8 @@ function parseTimeRange(text: string, numericUnit: Unit) {
 // A remaining duration is a separate board snapshot, never the baseline for actuals.
 export function parseBoardEstimate(value: string, unit: Unit, previous: Project['estimate'] = null) {
   const text = value.normalize('NFKC').replace(/\s/g, '')
+  // A plan to measure a prototype is an intentional absence of a numeric estimate.
+  if (/^(?:試作で)?実測(?:\(CraftLog\))?$/i.test(text)) return { estimate: null }
   const parts = /^(残り|残作業時間|残時間)?([^()]+)(?:\(([^()]+)\))?$/.exec(text)
   if (!parts) return null
   const initial = /^初回(?:の)?(?:目安|見積もり|見積り|見積)?[:=]?/
@@ -32,7 +34,8 @@ export function parseBoardEstimate(value: string, unit: Unit, previous: Project[
   let tentative = false
   let baseline = null
   for (const note of parts[3]?.split(/[、,]/) ?? []) {
-    if (note === '仮' || note === '暫定') tentative = true
+    if (note === '仮' || note === '暫定' || note === '目安') tentative = true
+    else if (/^[ぁ-んァ-ヶ一-龯・]+込み$/.test(note)) continue
     else if (parts[1] && initial.test(note) && !baseline) {
       baseline = parseTimeRange(note.replace(initial, ''), unit)
       if (!baseline) return null
@@ -58,6 +61,13 @@ export type BoardConfig = {
   numericUnit: Unit;
 }
 type BoardSource = { number: string; name: string; status: string; estimate: string; brief: string; anchor: string }
+export function catalogResult(issues: string[]) {
+  const numbers = issues.filter(key => key.startsWith('id:')).map(key => key.slice(3))
+  if (!numbers.length) return undefined
+  const sample = numbers.slice(0, 5).map(number => number.slice(0, 40)).join('、')
+  return '未取込 ' + numbers.length + '件（' + sample + (numbers.length > 5 ? ' ほか' : '') +
+    '）。専用表の BoardRegistry で依頼書の照合キー・制作区分・工程を確認してください。'
+}
 export function matchBoard(config: BoardConfig, input: BoardSource[], registry: string[][], prior: Project[]) {
   const allNumbers = input.map(row => row.number)
   if (new Set(allNumbers).size !== allNumbers.length) throw new Error('掲示板に同じ案件番号が複数あります。')

@@ -21,6 +21,12 @@ type View = { trust: Trust; connection: Connection; data: LocalData }
 const safeError = (cause: unknown) => cause instanceof Error && cause.name !== 'ZodError' ? cause.message.slice(0, 350) : 'データを処理できませんでした。'
 const channel = new BroadcastChannel('craftlog:' + import.meta.env.BASE_URL)
 
+function requestCatalog(local: LocalData) {
+  const completed = new Set(local.jobs.filter(job => job.status === 'done' || job.status === 'failed').map(job => job.id))
+  if (local.events.some(e => e.kind === 'job' && e.task === 'catalog' && !completed.has(e.id))) return local
+  return addEvents(local, [{ kind: 'job', id: uuid(), at: Date.now(), task: 'catalog', regenerate: false }])
+}
+
 export default function App() {
   const [transfer, setTransfer] = useState(takeTransfer)
   const [view, setView] = useState<View | null>(null)
@@ -37,6 +43,7 @@ export default function App() {
   const [now, setNow] = useState(Date.now)
   const [install, setInstall] = useState<InstallEvent | undefined>()
   const inSync = useRef(false)
+  const syncOnLogin = useRef(false)
   const connecting = useRef(false)
   const data = view?.data
   const trust = view?.trust
@@ -100,7 +107,7 @@ export default function App() {
       channel.postMessage('session')
     } catch (cause) { setError(safeError(cause)) }
   }
-  async function connect(fields: Connection) {
+  async function connect(fields: Connection, updateCatalog = false) {
     if (connecting.current) return
     connecting.current = true
     setError(''); setMessage(''); setBusy(true)
@@ -109,7 +116,8 @@ export default function App() {
       const oauth = await requestSession(next)
       await verifyBook(next, oauth)
       const active = await activateDevice(next, oauth.user.sub)
-      const local = await getProfile(active)
+      const local = updateCatalog ? await updateProfile(active, requestCatalog) : await getProfile(active)
+      syncOnLogin.current = true
       setSession(oauth); setConnection(next); setView({ trust: active, connection: next, data: local })
       channel.postMessage('session')
     } catch (cause) {
@@ -147,7 +155,13 @@ export default function App() {
     } finally { inSync.current = false; setSyncing(false) }
   }, [connection, session, trust])
   useEffect(() => {
-    if (!online || !connected || !data || now < data.retryAt || document.visibilityState === 'hidden') return
+    if (!online || !connected || !data || document.visibilityState === 'hidden') return
+    if (syncOnLogin.current && !inSync.current) {
+      syncOnLogin.current = false
+      void refresh(true)
+      return
+    }
+    if (now < data.retryAt) return
     if (data.pending.length || !data.initialSync || data.failed || now >= data.synced + data.preferences.hours * 3_600_000 ||
       ((data.jobs.some(job => ['running', 'queued'].includes(job.status)) ||
       data.events.some(e => e.kind === 'job' && !data.jobs.some(j => j.id === e.id))) && now >= data.synced + 60_000)) void refresh()
@@ -190,7 +204,13 @@ export default function App() {
     if (JSON.stringify(operation).length > 48_000) throw new Error('記録の長さが保存上限を超えました。')
     return addEvents(local, [operation])
   }, '作業記録を端末に保存しました。')
-  const queue = (task: JobEvent['task'], period?: string, regenerate = false) => {
+  const refreshCatalog = async () => {
+    if (busy || inSync.current || !connection) return
+    if (online && !connected) return connect(connection, true)
+    setMessage('')
+    if (await mutate(requestCatalog) && online) await refresh(true)
+  }
+  const queue = (task: Exclude<JobEvent['task'], 'catalog'>, period?: string, regenerate = false) => {
     const today = dayAt()
     if ((task === 'weekly' || task === 'monthly') && (!daySchema.safeParse(period).success || !period ||
       (task === 'weekly' ? period !== monday(period) || period >= monday(today) : period !== monthStart(period) || period >= monthStart(today)))) {
@@ -198,8 +218,6 @@ export default function App() {
       return
     }
     return mutate(local => {
-      if (task === 'catalog' && local.events.some(e => e.kind === 'job' && e.task === 'catalog' &&
-        !local.jobs.some(job => job.id === e.id && ['done', 'failed'].includes(job.status)))) return local
       return addEvents(local, [{ kind: 'job', id: uuid(), at: Date.now(), task, period, regenerate }])
     },
       '実行依頼を保存しました。同期後に Google Apps Script が処理します。')
@@ -260,7 +278,8 @@ export default function App() {
         {page === 'home' && <Home catalog={data.catalog} timers={data.timers} records={records} now={now} clock={data.preferences.clock} run={run} pending={data.pending.length}/>}
         {page === 'projects' && <Projects projects={data.catalog} records={records} start={async subject => {
           if (await run({ kind: 'start', subject })) location.hash = hrefFor('home')
-        }} refresh={() => { void queue('catalog') }} jobs={jobs.filter(job => job.task === 'catalog')}/>}
+        }} refresh={refreshCatalog} jobs={jobs.filter(job => job.task === 'catalog')}
+          connected={connected} online={online} busy={busy || syncing || (online && !connected && !ready)}/>}
         {page === 'history' && <History records={records} catalog={data.catalog} conflicts={conflicts}
           save={save} remove={record => save({ ...record, deleted: true })} resolve={save}/>}
         {page === 'analysis' && <Analysis records={records} catalog={data.catalog} jobs={jobs} queue={queue}/>}

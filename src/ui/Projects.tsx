@@ -2,28 +2,39 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, Search } from 'lucide-react'
 import { categories, categoryLabel, subjectOf, type Job, type Project, type Subject, type WorkRecord } from '../core/model'
 import { estimateRows } from '../core/stats'
-import { formatTime } from '../core/time'
+import { formatTime, localInput } from '../core/time'
 import { CategoryMark, Empty, estimateText, GoogleLink, Notice } from './common'
 
-export function Projects({ projects, records, start, refresh, jobs }: {
+export function Projects({ projects, records, start, refresh, jobs, connected, online, busy }: {
   projects: Project[]; records: WorkRecord[]; start: (subject: Subject) => void; refresh: () => void; jobs: Job[]
+  connected: boolean; online: boolean; busy: boolean
 }) {
   const [query, setQuery] = useState('')
   const [state, setState] = useState('')
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
   const statuses = [...new Set(projects.map(p => p.status))].sort()
-  const last = [...jobs].sort((a, b) => b.at - a.at)[0]
+  const ordered = [...jobs].sort((a, b) => b.at - a.at)
+  const pending = ordered.find(job => job.status === 'queued' || job.status === 'running')
+  const last = pending ?? ordered[0]
+  const partial = last?.status === 'done' && last.message?.startsWith('未取込')
   const stats = useMemo(() => estimateRows(projects, records), [projects, records])
   const rows = stats.filter(({ project: p }) => (!state || p.state === state) && (!category || p.category === category) &&
     (!status || p.status === status) && [p.name, p.number, ...p.stages.map(s => s.name)].some(value =>
       value.toLocaleLowerCase('ja').includes(query.trim().toLocaleLowerCase('ja'))))
   return <>
     <div className="page-head"><div><h1>案件一覧</h1><p>掲示板から取得した案件の工程・見積もり・実績を確認します。</p></div>
-      <button className="secondary" onClick={refresh}>案件を更新</button></div>
-    {last && last.status !== 'done' && <Notice error={last.status === 'failed'}>{
+      <button className="secondary" onClick={refresh} disabled={busy}>
+        {online && !connected ? 'Google に再接続して更新' : pending ? '更新状況を確認' : '案件を更新'}
+      </button></div>
+    {last && <Notice error={last.status === 'failed' || partial}>{
+      last.status === 'done' ? '前回の手動取り込み（JST）' + localInput(last.at).replace('T', ' ') + (partial ? '　' + last.message : '') :
       last.status === 'failed' ? last.message ?? '案件の取得に失敗しました。' :
-        last.status === 'running' ? '掲示板を取り込み中です。' : '掲示板の取り込みを待っています。'
+        !online ? 'オフラインです。接続が戻ったら同期してください。' :
+          !connected ? 'Google に再接続して案件の更新を続けてください。' :
+            last.message === '同期待ち' ? '案件の更新依頼を端末に保存しました。Google への送信待ちです。' :
+              last.status === 'running' ? '掲示板を取り込み中です。' :
+                '更新依頼を送信しました。掲示板の取り込みは15分ごとです。この画面を開いている間は完了を自動で確認します。'
     }</Notice>}
     <div className="filters panel">
       <label className="with-icon">検索<div><Search size={17}/><input placeholder="案件名、案件番号、工程" value={query} onChange={e => setQuery(e.target.value)}/></div></label>
