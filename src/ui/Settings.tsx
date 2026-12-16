@@ -5,6 +5,7 @@ import { cloudSchema, preferencesSchema, type CloudSettings, type Job, type Pref
 import { type Connection, type LocalData } from '../core/store'
 import { dayAt, localInput } from '../core/time'
 import { Jobs } from './Analysis'
+import { browserRemindersSupported } from './EndTime'
 import { Brand, Modal, Notice } from './common'
 import { TransferButton, TransferLogin } from './Transfer'
 
@@ -66,6 +67,8 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [askLogout, setAskLogout] = useState(false)
+  const [remind, setRemind] = useState(data.preferences.reminder)
+  const [notify, setNotify] = useState(!!data.preferences.browserReminder && browserRemindersSupported() && Notification.permission === 'granted')
   const shown = new Set<string>()
   const errors = [...data.errors, ...data.cloudErrors].sort((a, b) => b.at - a.at).filter(({ message }) => {
     if (!message.startsWith('掲示板取込　')) return true
@@ -95,18 +98,30 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
         <form className="form-stack" onSubmit={async e => {
           e.preventDefault()
           const form = new FormData(e.currentTarget)
+          setMessage(''); setError('')
+          let browserReminder = false
+          if (remind && notify) {
+            try { browserReminder = await Notification.requestPermission() === 'granted' } catch { /* Keep in-app reminders. */ }
+            if (!browserReminder) {
+              setNotify(false)
+              setError('ブラウザの通知が許可されなかったため、アプリ内だけでお知らせします。')
+            }
+          }
           const result = preferencesSchema.safeParse({ theme: form.get('theme'), hours: Number(form.get('hours')),
-            clock: form.get('clock'), reminder: form.get('reminder') === 'on', reminderHours: Number(form.get('reminderHours')) })
+            clock: form.get('clock'), reminder: remind, browserReminder, reminderHours: Number(form.get('minutes')) / 60 })
           if (result.success && await changePreferences(result.data)) setMessage('端末の設定を保存しました。')
         }}>
           <div className="two-fields">
             <label>外観<select name="theme" defaultValue={data.preferences.theme}><option value="system">端末設定に連動</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
             <label>自動同期間隔（時間）<input name="hours" type="number" min="1" max="72" required defaultValue={data.preferences.hours}/></label>
             <label>タイマー形式<select name="clock" defaultValue={data.preferences.clock}><option value="clock">00:00:00</option><option value="units">時・分・秒</option></select></label>
-            <label>停止忘れ通知まで（時間）<input name="reminderHours" type="number" min="1" max="24" required defaultValue={data.preferences.reminderHours}/></label>
+            <label>停止忘れの確認まで（分）<input name="minutes" type="number" min="15" max="1440" step="15" required defaultValue={data.preferences.reminderHours * 60}/></label>
           </div>
-          <label className="check"><input name="reminder" type="checkbox" defaultChecked={data.preferences.reminder}/>アプリ内の停止忘れ通知を表示</label>
-          <small className="muted">端末やアプリを閉じている間の通知は保証できません。</small>
+          <small className="muted">15分単位で設定できます。休憩を除いた計測時間がこの長さに達すると、保存前に終了時刻を確認します。自動停止はしません。</small>
+          <label className="check"><input type="checkbox" checked={remind} onChange={e => setRemind(e.target.checked)}/>アプリ内の停止忘れ通知を表示</label>
+          {remind && browserRemindersSupported() && <label className="check"><input type="checkbox" checked={notify}
+            onChange={e => setNotify(e.target.checked)}/>ブラウザにも通知する（案件名は非表示）</label>}
+          <small className="muted">アプリを閉じている間や端末のスリープ中は通知が届かないことがあります。再び開いたときに計測時間を確認します。</small>
           <div className="row wrap"><button className="primary">端末設定を保存</button>{install && <button type="button" className="secondary" onClick={install}>アプリをインストール</button>}</div>
         </form>
       </section>

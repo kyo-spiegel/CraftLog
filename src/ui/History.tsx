@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { PenLine, Plus, Trash2 } from 'lucide-react'
+import { ClockArrowDown, PenLine, Plus, Trash2 } from 'lucide-react'
 import { categories, categoryLabel, recordSchema, subjectOf, uuid, type Project, type RecordEvent, type WorkRecord } from '../core/model'
 import { manualTime } from '../core/timer'
 import { dayAt, formatTime, localInput, parseLocal, recordSeconds } from '../core/time'
 import { overlaps } from '../core/ledger'
 import { CategoryMark, Empty, Modal, Notice } from './common'
+import { EndTimeDialog } from './EndTime'
 
 export function RecordForm({ record, catalog, save, close }: {
   record?: WorkRecord; catalog: Project[]; save: (record: WorkRecord) => Promise<boolean>; close: () => void
@@ -77,6 +78,7 @@ export function History({ records, catalog, conflicts, save, remove, resolve }: 
 }) {
   const [form, setForm] = useState<WorkRecord | 'new' | null>(null)
   const [deleting, setDeleting] = useState<WorkRecord | null>(null)
+  const [trimming, setTrimming] = useState<WorkRecord | null>(null)
   const [selected, setFilter] = useState({ q: '', category: '', project: '', stage: '', from: '', through: '' })
   const field = (key: keyof typeof selected) => (value: string) => setFilter(old => ({ ...old, [key]: value }))
   const projects = [...new Map([...records.map(r => [r.subject.projectId, r.subject.project] as const),
@@ -124,11 +126,16 @@ export function History({ records, catalog, conflicts, save, remove, resolve }: 
             <td><strong>{r.subject.project}</strong><small>{r.subject.stage} <CategoryMark value={r.subject.category}/></small>
               {r.memo && <small className="memo">{r.memo}</small>}</td>
             <td>{formatTime(r.seconds)}</td><td><div className="row">
+              {r.method === 'timer' && r.seconds > 0 && <button aria-label={r.subject.stage + 'の終了時刻を修正'} title="終了時刻を修正"
+                className="icon-button" onClick={() => setTrimming(r)}><ClockArrowDown size={17}/></button>}
               <button aria-label={r.subject.stage + 'を編集'} title="編集" className="icon-button" onClick={() => setForm(r)}><PenLine size={17}/></button>
               <button aria-label={r.subject.stage + 'を削除'} title="削除" className="icon-button" onClick={() => setDeleting(r)}><Trash2 size={17}/></button></div></td>
           </tr>)}</tbody></table></div>}
     </section>
     {form && <RecordForm record={form === 'new' ? undefined : form} catalog={catalog} save={save} close={() => setForm(null)}/>}
+    {trimming && trimming.start !== null && trimming.end !== null && <EndTimeDialog history
+      subject={trimming.subject} start={trimming.start} limit={trimming.end} segments={trimming.segments}
+      save={timing => save({ ...trimming, ...timing })} close={() => setTrimming(null)}/>}
     {deleting && <Modal title="作業記録を削除しますか" onClose={() => setDeleting(null)}>
       <p>{deleting.day} · {deleting.subject.project} · {deleting.subject.stage} · {formatTime(deleting.seconds)}</p>
       <div className="dialog-actions"><button className="secondary" onClick={() => setDeleting(null)}>キャンセル</button>

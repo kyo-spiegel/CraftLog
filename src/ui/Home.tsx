@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Check, ChevronRight, Clock3, Layers3, Monitor, Pause, Play, Scissors, Square, TimerReset } from 'lucide-react'
+import { ArrowRight, Check, ChevronRight, Clock3, ClockArrowDown, Layers3, Monitor, Pause, Play, Scissors, Square, TimerReset } from 'lucide-react'
 import { categories, categoryLabel, subjectOf, type Category, type Project, type Timer, type WorkRecord } from '../core/model'
 import { activeSegments, timerSeconds, type TimerCommand } from '../core/timer'
 import { dayAt, formatTime, recordSeconds, sumSegments } from '../core/time'
@@ -23,9 +23,9 @@ export function TimerPicker({ catalog, category, action, labelled = '計測を�
     <button className="primary" disabled={!project || !stage} onClick={() => { if (project && stage) action(project, stage) }}><Play size={16}/>{labelled}</button>
   </div>
 }
-function TimerCard({ category, catalog, timers, records, now, clock, run }: {
+function TimerCard({ category, catalog, timers, records, now, clock, run, checkEnd }: {
   category: Category; catalog: Project[]; timers: Timer[]; records: WorkRecord[]; now: number;
-  clock: 'clock' | 'units'; run: (command: TimerCommand) => void
+  clock: 'clock' | 'units'; run: (command: TimerCommand) => void; checkEnd: (timer: Timer) => void
 }) {
   const [choose, setChoose] = useState(false)
   const active = timers.find(timer => timer.startOfSegment !== null)
@@ -47,6 +47,7 @@ function TimerCard({ category, catalog, timers, records, now, clock, run }: {
       <button className="primary" onClick={() => run({ kind: 'finish', id: active.id })}><Square size={15}/>終了・保存</button>
     </div>}
     {active && <div className="row timer-switch">
+      <button className="quiet" onClick={() => checkEnd(active)}><ClockArrowDown size={16}/>終了時刻を指定</button>
       {project && stages.length > 0 && <label className="compact-label"><Layers3 size={15}/><select aria-label="工程を切り替える" value="" onChange={e => {
         const stage = stages.find(x => x.id === e.target.value)
         if (stage) run({ kind: 'switch', id: active.id, subject: subjectOf(project, stage) })
@@ -59,13 +60,14 @@ function TimerCard({ category, catalog, timers, records, now, clock, run }: {
     {paused.length > 0 && <div className="paused"><h4>一時停止中 <span>{paused.length}</span></h4>
       {paused.map(timer => <div className="paused-item" key={timer.id}><div><strong>{timer.subject.project}</strong><small>{timer.subject.stage} · {formatTime(timerSeconds(timer, now))}</small></div>
         <button className="icon-button" aria-label={timer.subject.project + 'を再開'} title="再開" onClick={() => run({ kind: 'resume', id: timer.id })}><Play size={16}/></button>
+        <button className="icon-button" aria-label={timer.subject.project + 'の終了時刻を指定'} title="終了時刻を指定" onClick={() => checkEnd(timer)}><ClockArrowDown size={17}/></button>
         <button className="icon-button" aria-label={timer.subject.project + 'を保存'} title="終了・保存" onClick={() => run({ kind: 'finish', id: timer.id })}><Check size={17}/></button>
       </div>)}</div>}
   </section>
 }
-export function Home({ catalog, timers, records, visibleRecords, now, clock, run, pending }: {
+export function Home({ catalog, timers, records, visibleRecords, now, clock, run, checkEnd, pending }: {
   catalog: Project[]; timers: Timer[]; records: WorkRecord[]; visibleRecords: WorkRecord[]; now: number;
-  clock: 'clock' | 'units'; run: (command: TimerCommand) => void; pending: number
+  clock: 'clock' | 'units'; run: (command: TimerCommand) => void; checkEnd: (timer: Timer) => void; pending: number
 }) {
   const today = dayAt(now)
   const date = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'long', day: 'numeric', weekday: 'long' }).format(now)
@@ -90,7 +92,7 @@ export function Home({ catalog, timers, records, visibleRecords, now, clock, run
     </section>
     <div className="section-head"><h2><TimerReset size={20}/>タイマー</h2><a href={hrefFor('projects')} className="text-link">案件一覧<ArrowRight size={16}/></a></div>
     <div className="timers-grid">{categories.map(category => <TimerCard key={category} category={category} catalog={catalog}
-      timers={timers.filter(t => t.subject.category === category)} records={records} now={now} clock={clock} run={run}/>)}</div>
+      timers={timers.filter(t => t.subject.category === category)} records={records} now={now} clock={clock} run={run} checkEnd={checkEnd}/>)}</div>
     <div className="section-head"><h2>最近の記録</h2><a className="text-link" href={hrefFor('history')}>作業履歴<ArrowRight size={16}/></a></div>
     <section className="panel recent" aria-label="最近の記録">
       {!latest.length ? <Empty title="表示できる作業履歴はありません"><span>タイマーを終了すると、ここに記録されます。</span></Empty> :

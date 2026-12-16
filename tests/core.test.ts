@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { csv, deviceBackup, parseBackup, restoreEvents } from '../src/core/backup'
 import { defaultCloud, subjectOf, type Timer, type WorkRecord } from '../src/core/model'
 import { materialize, mergeEvents, overlaps } from '../src/core/ledger'
-import { recordChange, timerSeconds, timerTransition, manualTime, type TimerCommand } from '../src/core/timer'
+import { needsReminder, recordChange, timerSeconds, timerTransition, manualTime, type TimerCommand } from '../src/core/timer'
 import { closedPeriod, summarize, timeline } from '../src/core/stats'
 import { recordSeconds, parseLocal } from '../src/core/time'
 import { activateDevice, emptyData, getProfile, lockDevice, updateProfile } from '../src/core/store'
@@ -22,6 +22,43 @@ const base: WorkRecord = {
   segments: [[start, start + 4000], [start + 8000, start + 14_000]],
   seconds: 10, pause: 4, method: 'timer', memo: '', created: start, updated: start, deleted: false, version: 1,
 }
+
+test('止め忘れを日付またぎ、休憩中、停止済みの時刻に戻しても実作業区間を保持する', () => {
+  const timer: Timer = { id: base.id, start, segments: [base.segments[0]], startOfSegment: start + 8000, stopped: null, subject }
+  const now = start + 3600_000
+  const finish = (end: number, input = timer) => timerTransition([input], { kind: 'finish', id: timer.id, end }, now).saved!
+  const corrected = finish(start + 14_000)
+  assert.deepEqual(corrected.segments, base.segments)
+  assert.equal(corrected.pause, 4)
+  assert.equal(recordSeconds(corrected, base.day, base.day), 4)
+  assert.equal(recordSeconds(corrected, '2026-12-13', '2026-12-13'), 6)
+  assert.equal(finish(start + 6000).pause, 2)
+  assert.equal(finish(start + 6000).seconds, 4)
+  assert.equal(finish(start + 2000).seconds, 2)
+  const stopped = timerTransition([timer], { kind: 'pause', id: timer.id }, start + 30_000).timers[0]
+  assert.equal(finish(start + 14_000, stopped).seconds, 10)
+  assert.throws(() => finish(start + 31_000, stopped))
+  for (const invalid of [start, start - 1000, now + 1000, start + 1001, NaN]) assert.throws(() => finish(invalid))
+  const switched = timerTransition([timer], { kind: 'switch', id: timer.id, end: start + 14_000,
+    subject: subjectOf(first, first.stages[1]) }, now)
+  assert.equal(switched.saved?.seconds, 10)
+  assert.equal(switched.timers[0].start, now)
+})
+
+test('継続確認は実作業時間を基準に繰り返し、計測を止めず記録も増やさない', () => {
+  const timer = timerTransition([], { kind: 'start', subject }, start).timers[0]
+  const at = start + 900_000
+  assert.equal(needsReminder(timer, at - 1, 0.25), false)
+  assert.equal(needsReminder(timer, at, 0.25), true)
+  const confirmed = timerTransition([timer], { kind: 'confirm', id: timer.id }, at)
+  assert.equal(confirmed.saved, undefined)
+  const paused = timerTransition(confirmed.timers, { kind: 'pause', id: timer.id }, at + 60_000)
+  assert.equal(needsReminder(paused.timers[0], at + 3600_000, 0.25), false)
+  const resumed = timerTransition(paused.timers, { kind: 'resume', id: timer.id }, at + 3600_000).timers[0]
+  assert.equal(needsReminder(resumed, at + 4439_000, 0.25), false)
+  assert.equal(needsReminder(resumed, at + 4440_000, 0.25), true)
+  assert.equal(timerSeconds(resumed, at + 4440_000), 1800)
+})
 
 test('同一区分の自動一時停止・複数保留・別区分・工程切替', () => {
   let timers: Timer[] = []

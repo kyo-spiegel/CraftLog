@@ -2,16 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, BarChart3, Cloud, FolderOpen, History as HistoryIcon, RefreshCw, Settings as SettingsIcon, TimerReset, WifiOff } from 'lucide-react'
 import { Analysis } from './ui/Analysis'
 import { Home } from './ui/Home'
+import { EndTimeDialog, TimerReminder } from './ui/EndTime'
 import { History } from './ui/History'
 import { Login, Settings } from './ui/Settings'
 import { Projects } from './ui/Projects'
 import { Brand, Notice, hrefFor, pageFromHash, pages, titles, type Page } from './ui/common'
-import { daySchema, uuid, type Job, type JobEvent, type WorkRecord } from './core/model'
+import { daySchema, uuid, type Job, type JobEvent, type Subject, type Timer, type WorkRecord } from './core/model'
 import { addEvents, activateDevice, getProfile, loadDevice, lockDevice, updateProfile, type Connection, type LocalData, type Trust } from './core/store'
 import { type Backup, exportJson, restoreEvents } from './core/backup'
 import { materialize, mergeEvents } from './core/ledger'
-import { recordChange, timerSeconds, timerTransition, type TimerCommand } from './core/timer'
-import { dayAt, formatTime, monday, monthStart } from './core/time'
+import { activeSegments, needsReminder, recordChange, timerSeconds, timerTransition, type TimerCommand } from './core/timer'
+import { dayAt, monday, monthStart, secondsAt } from './core/time'
 import { GoogleError, loadLogin, requestSession, sync, validateConnection, verifyBook, type Session } from './google'
 import { takeTransfer } from './transfer'
 
@@ -41,6 +42,7 @@ export default function App() {
   const [message, setMessage] = useState('')
   const [page, setPage] = useState<Page>(pageFromHash)
   const [now, setNow] = useState(Date.now)
+  const [review, setReview] = useState<{ timer: Timer; limit: number; next?: Subject } | null>(null)
   const [install, setInstall] = useState<InstallEvent | undefined>()
   const inSync = useRef(false)
   const syncOnLogin = useRef(false)
@@ -58,6 +60,14 @@ export default function App() {
     }
   }, [data?.catalog, projection.records])
   const connected = !!session && now < session.expires && session.user.sub === trust?.sub
+  const reminders = data?.preferences.reminder ? data.timers.filter(t => needsReminder(t, now, data.preferences.reminderHours)) : []
+  const showReminder = reminders.length > 0
+  useEffect(() => {
+    if (!showReminder) return
+    const title = document.title
+    document.title = '計測を確認 · CraftLog'
+    return () => { document.title = title }
+  }, [showReminder])
   const syncLabel = !online ? 'オフライン' : syncing ? '同期中' : !connected ? 'Google に再接続' :
     data?.failed ? '同期を再試行中' : data?.pending.length ? '同期待ち' : data?.initialSync ? '同期済み' : '接続済み'
 
@@ -187,8 +197,23 @@ export default function App() {
       return true
     } catch (cause) { setError(safeError(cause)); return false }
   }
-  async function run(command: TimerCommand) {
+  function checkEnd(timer: Timer, next?: Subject) {
+    setReview({ timer, limit: timer.stopped ?? secondsAt(Date.now()), next })
+  }
+  async function run(command: TimerCommand, expected?: Timer) {
+    if ((command.kind === 'finish' || command.kind === 'switch') && command.end === undefined && data) {
+      const timer = data.timers.find(t => t.id === command.id)
+      if (timer && timerSeconds(timer, Date.now()) >= data.preferences.reminderHours * 3600) {
+        checkEnd(timer, command.kind === 'switch' ? command.subject : undefined)
+        return false
+      }
+    }
     return mutate(local => {
+      if (expected) {
+        const current = local.timers.find(t => t.id === expected.id)
+        if (!current || current.startOfSegment !== expected.startOfSegment || current.stopped !== expected.stopped ||
+          current.segments.length !== expected.segments.length) throw new Error('計測状態が変わりました。終了時刻を再確認してください。')
+      }
       if (command.kind === 'start' || command.kind === 'switch') {
         const p = local.catalog.find(item => item.id === command.subject.projectId)
         if (p?.state !== 'active' || !p.stages.some(s => s.id === command.subject.stageId && !s.archived)) {
@@ -255,8 +280,6 @@ export default function App() {
   const jobs: Job[] = [...data.jobs, ...data.events.flatMap(event => event.kind === 'job' && !data.jobs.some(j => j.id === event.id) ?
     [{ id: event.id, task: event.task, period: event.period ?? dayAt(event.at), status: 'queued' as const, at: event.at,
       attempts: 0, message: data.pending.includes(event.id) ? '同期待ち' : undefined }] : [])]
-  const reminders = data.preferences.reminder ? data.timers.filter(t => t.startOfSegment !== null &&
-    timerSeconds(t, now) >= data.preferences.reminderHours * 3600) : []
   const reconnect = () => { if (connection) void connect(connection) }
   return <div className="shell">
     <aside className="sidebar">
@@ -283,9 +306,15 @@ export default function App() {
         {error && <Notice error>{error}</Notice>}
         {message && <Notice>{message}</Notice>}
         {!connected && online && <Notice>端末での計測は続けられます。同期するには <button className="link-button" onClick={reconnect} disabled={busy || !ready}>Google に再接続</button> してください。</Notice>}
-        {reminders.map(t => <Notice key={t.id}>{t.subject.project} の計測が {formatTime(timerSeconds(t, now))} 続いています。作業の継続を確認してください。</Notice>)}
+        {reminders.map(t => <TimerReminder key={t.id} timer={t} hours={data.preferences.reminderHours}
+          browser={data.preferences.browserReminder} review={() => checkEnd(t)} confirm={() => run({ kind: 'confirm', id: t.id })}/>)}
+        {review && data.timers.some(t => t.id === review.timer.id) && <EndTimeDialog
+          subject={review.timer.subject} start={review.timer.start} segments={activeSegments(review.timer, review.limit)}
+          limit={review.limit} next={review.next} close={() => setReview(null)}
+          save={({ end }) => run(review.next ? { kind: 'switch', id: review.timer.id, subject: review.next, end }
+            : { kind: 'finish', id: review.timer.id, end }, review.timer)}/>}
         {page === 'home' && <Home catalog={visibleCatalog} timers={data.timers} records={records} visibleRecords={visibleRecords}
-          now={now} clock={data.preferences.clock} run={run} pending={data.pending.length}/>}
+          now={now} clock={data.preferences.clock} run={run} checkEnd={checkEnd} pending={data.pending.length}/>}
         {page === 'projects' && <Projects projects={visibleCatalog} records={visibleRecords} start={async subject => {
           if (await run({ kind: 'start', subject })) location.hash = hrefFor('home')
         }} refresh={refreshCatalog} jobs={jobs.filter(job => job.task === 'catalog')}

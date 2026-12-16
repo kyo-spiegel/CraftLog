@@ -6,6 +6,16 @@ const index = new URL('index.html', scope).href
 const connect = new URL('connect.html', scope).href
 const entryPoints = new Map([[scope.pathname, index], [new URL(index).pathname, index], [new URL(connect).pathname, connect]])
 
+self.addEventListener('notificationclick', event => {
+  if (!event.notification.tag.startsWith('craftlog-')) return
+  event.notification.close()
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window' })
+    const app = windows.find(client => client.url.startsWith(scope.href))
+    return app ? app.focus() : self.clients.openWindow(scope.href)
+  })())
+})
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(current)

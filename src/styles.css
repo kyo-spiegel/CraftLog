@@ -130,6 +130,15 @@ progress.digital{color:var(--mint)}
 .timer-project strong{color:var(--ink)}
 .timer-actions,.timer-switch{flex-wrap:wrap;margin-top:7px}
 .timer-actions button{flex:1}
+.timer-reminder{background:var(--warning-bg);color:var(--warning);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}
+.timer-reminder p{margin:5px 0 10px}
+.timer-reminder .quiet{color:inherit}
+.end-time{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.end-time small{display:block;color:var(--muted);margin-top:5px}
+.end-time .dialog-actions{margin-top:0}
+.end-time .secondary,.end-time .quiet{padding-inline:10px}
+.time-preview{padding:13px;border-radius:10px;background:var(--soft);font-variant-numeric:tabular-nums}
+.time-preview strong{color:var(--accent);font-size:1.15rem}
 .compact-label{display:flex;align-items:center;gap:5px;max-width:100%;color:var(--muted)}
 .compact-label select{min-height:36px}
 .paused{border-top:1px solid var(--line);margin-top:14px;padding-top:9px}

@@ -3,8 +3,9 @@ import { dayAt, secondsAt, sumSegments } from './time'
 
 type Command =
   | { kind: 'start'; subject: Subject }
-  | { kind: 'switch'; id: string; subject: Subject }
-  | { kind: 'pause' | 'resume' | 'finish'; id: string }
+  | { kind: 'switch'; id: string; subject: Subject; end?: number }
+  | { kind: 'finish'; id: string; end?: number }
+  | { kind: 'pause' | 'resume' | 'confirm'; id: string }
 
 const timerTime = (timer: Timer, now: number) => Math.max(secondsAt(now), timer.startOfSegment ?? timer.stopped ?? timer.start)
 export function activeSegments(timer: Timer, now: number): Segment[] {
@@ -13,6 +14,18 @@ export function activeSegments(timer: Timer, now: number): Segment[] {
     ? [...timer.segments, [timer.startOfSegment, end]] : timer.segments
 }
 export const timerSeconds = (timer: Timer, now: number) => sumSegments(activeSegments(timer, now))
+export const needsReminder = (timer: Timer, now: number, hours: number) =>
+  timer.startOfSegment !== null && timerSeconds(timer, now) - (timer.confirmedSeconds ?? 0) >= hours * 3600
+
+// Clip actual working intervals so breaks and time on either side of midnight stay in place.
+export function trimTime(start: number, original: Segment[], limit: number, end: number) {
+  if (!Number.isSafeInteger(end) || end % 1000 || end <= start) throw new Error('開始時刻より後を指定してください。')
+  if (end > limit) throw new Error('元の終了時刻より後には設定できません。')
+  const segments = original.filter(([a]) => a < end).map(([a, b]): Segment => [a, Math.min(b, end)])
+  const seconds = sumSegments(segments)
+  if (!seconds) throw new Error('実作業時間が1秒以上になるように指定してください。')
+  return { end, segments, seconds, pause: (end - start) / 1000 - seconds }
+}
 function pause(timer: Timer, time: number): Timer {
   if (timer.startOfSegment === null) return timer
   return { ...timer, startOfSegment: null, stopped: timerTime(timer, time), segments: activeSegments(timer, time) }
@@ -37,19 +50,24 @@ export function timerTransition(current: Timer[], command: Command, now: number,
   }
   const timer = timers.find(item => item.id === command.id)
   if (!timer) throw new Error('別の画面で計測状態が変更されました。')
-  if (command.kind === 'pause') {
+  if (command.kind === 'confirm') {
+    if (timer.startOfSegment === null) throw new Error('この計測は一時停止中です。')
+    timers = timers.map(item => item.id === timer.id ? { ...timer, confirmedSeconds: timerSeconds(timer, time) } : item)
+  } else if (command.kind === 'pause') {
     timers = timers.map(item => item.id === timer.id ? pause(item, time) : item)
   } else if (command.kind === 'resume') {
     pauseCategory(timer.subject, timer.id)
     if (timer.startOfSegment === null) timers = timers.map(item => item.id === timer.id
       ? { ...item, startOfSegment: timerTime(item, time), stopped: null } : item)
-  } else {
+  } else if (command.kind === 'finish' || command.kind === 'switch') {
     const segments = activeSegments(timer, time)
     const end = timer.stopped ?? timerTime(timer, time)
     const seconds = sumSegments(segments)
+    const timing = command.end === undefined ? { end, segments, seconds, pause: (end - timer.start) / 1000 - seconds }
+      : trimTime(timer.start, segments, Math.min(end, time), command.end)
     saved = recordSchema.parse({
-      id: timer.id, subject: timer.subject, day: dayAt(timer.start), start: timer.start, end,
-      segments, pause: (end - timer.start) / 1000 - seconds, seconds, memo: '', method: 'timer',
+      id: timer.id, subject: timer.subject, day: dayAt(timer.start), start: timer.start,
+      ...timing, memo: '', method: 'timer',
       created: end, updated: end, version: 1, deleted: false,
     })
     timers = timers.filter(item => item.id !== timer.id)

@@ -57,7 +57,7 @@ export const recordSchema = z.object({
 export type WorkRecord = z.infer<typeof recordSchema>
 export const timerSchema = z.object({
   id: identifier, subject: subjectSchema, start: epoch, startOfSegment: epoch.nullable(),
-  stopped: epoch.nullable(), segments: z.array(segmentSchema).max(1500),
+  stopped: epoch.nullable(), segments: z.array(segmentSchema).max(1500), confirmedSeconds: seconds.optional(),
 }).refine(t => t.start % 1000 === 0 &&
   ((t.startOfSegment !== null && t.stopped === null && t.startOfSegment % 1000 === 0 && t.startOfSegment >= t.start) ||
     (t.startOfSegment === null && t.stopped !== null && t.stopped % 1000 === 0 && t.stopped >= t.start)) &&
@@ -72,10 +72,13 @@ export const defaultCloud = { weekly: true, monthly: true, reportsFolder: '', ba
 export type CloudSettings = z.infer<typeof cloudSchema>
 export const preferencesSchema = z.object({
   theme: z.enum(['system', 'light', 'dark']), hours: z.number().int().min(1).max(72),
-  clock: z.enum(['clock', 'units']), reminder: z.boolean(), reminderHours: z.number().int().min(1).max(24),
+  clock: z.enum(['clock', 'units']), reminder: z.boolean(), reminderHours: z.number().min(0.25).max(24).multipleOf(0.25),
+  browserReminder: z.boolean().default(false),
 })
 export type Preferences = z.infer<typeof preferencesSchema>
-export const defaultPreferences: Preferences = { theme: 'system', hours: 6, clock: 'clock', reminder: false, reminderHours: 4 }
+export const defaultPreferences: Preferences = {
+  theme: 'system', hours: 6, clock: 'clock', reminder: true, reminderHours: 4, browserReminder: false,
+}
 const eventBase = { id: identifier, at: epoch }
 export const eventSchema = z.discriminatedUnion('kind', [
   z.object({ ...eventBase, kind: z.literal('record'), parents: z.array(identifier).max(200), record: recordSchema }),
