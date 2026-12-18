@@ -4,6 +4,7 @@ import { Analysis } from './ui/Analysis'
 import { Home } from './ui/Home'
 import { Moon } from 'lucide-react'
 import { RestPanel } from './ui/RestPanel'
+import { SleepDrive } from './ui/SleepDrive'
 import { initialRest } from './core/rest'
 import { EndTimeDialog, TimerReminder } from './ui/EndTime'
 import { History } from './ui/History'
@@ -319,6 +320,9 @@ export default function App() {
         <RestPanel key={view.trust.key} open={page === 'rest'} now={now} state={data.rest ?? initialRest}
           update={fn => mutate(local => ({ ...local, rest: fn(local.rest ?? initialRest) }))}
           working={data.timers.some(t => t.startOfSegment !== null)} browser={!!data.preferences.browserReminder}/>
+        <SleepDrive key={'sleep-'+view.trust.key} open={page === 'rest'} state={data.rest ?? initialRest}
+          session={connected && online ? session : null} connection={view.connection} reconnect={reconnect}
+          update={fn => mutate(local => ({ ...local, rest: fn(local.rest ?? initialRest) }))}/>
         {page === 'home' && <Home catalog={visibleCatalog} timers={data.timers} records={records} visibleRecords={visibleRecords}
           now={now} clock={data.preferences.clock} run={run} checkEnd={checkEnd} pending={data.pending.length}/>}
         {page === 'projects' && <Projects projects={visibleCatalog} records={visibleRecords} start={async subject => {

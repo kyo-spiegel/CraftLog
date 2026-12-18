@@ -55,6 +55,45 @@ async function login(page: Page) {
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
 
+test('睡眠記録の共有先を拒否し、過去の週次・月次を作成して次回は更新する', async ({page,context}) => {
+  await mockGoogle(context)
+  const writes:string[] = []
+  let shared = true
+  await context.route('https://apis.google.com/js/api.js', route => route.fulfill({contentType:'application/javascript',
+    body:`window.gapi={load(n,o){o.callback()}}
+    window.google.picker={ViewId:{FOLDERS:'folders'},DocsViewMode:{LIST:'list'},
+      DocsView:class{setMode(){} setIncludeFolders(){} setSelectFolderEnabled(){}},
+      PickerBuilder:class{addView(){return this} setOAuthToken(){return this} setDeveloperKey(){return this}
+        setAppId(){return this} setOrigin(){return this} setLocale(){return this}
+        setCallback(cb){this.cb=cb;return this} build(){return {setVisible:()=>this.cb({action:'picked',docs:[{id:'fixture-dir'}]})}}}}`}))
+  const file = { id:'fake', mimeType:'application/vnd.google-apps.document', parents:['fixture-dir'], ownedByMe:true, shared:false }
+  await context.route('https://www.googleapis.com/drive/v3/files/fixture-dir**', route=>route.fulfill({json:{
+    name:'睡眠記録',mimeType:'application/vnd.google-apps.folder',shared,ownedByMe:true,trashed:false}}))
+  await context.route('https://www.googleapis.com/drive/v3/files?**',route=>route.fulfill({json:{files:writes.length>=2?[file]:[]}}))
+  await context.route('https://www.googleapis.com/upload/drive/v3/files**',route=>{
+    writes.push(route.request().method()+' '+route.request().postData())
+    return route.fulfill({json:file})
+  })
+  await login(page)
+  await nav(page,'睡眠').click()
+  const click = (name:string) => page.getByRole('button',{name,exact:true}).click()
+  await click('睡眠開始')
+  await click('起床・保存')
+  await click('睡眠記録フォルダを選択')
+  await expect(page.getByText(/本人所有で共有していない/)).toBeVisible()
+  expect(writes).toHaveLength(0)
+  shared=false
+  await click('睡眠記録フォルダを選択')
+  await expect(page.getByText('保存済み 1件')).toBeVisible()
+  expect(writes[0]).toMatch(/^POST .*週次/s)
+  expect(writes[1]).toMatch(/^POST .*月次/s)
+  await click('休憩開始')
+  await click('休憩終了')
+  await expect(page.getByText('保存済み 2件')).toBeVisible()
+  expect(writes.slice(2).map(w=>w.slice(0,5))).toEqual(['PATCH','PATCH'])
+  expect(writes[3]).toMatch(/睡眠　1回.*休憩　1回/s)
+})
+
 test('休憩確認と日付をまたぐ睡眠、ロック解除での一時停止', async ({ page, context }) => {
   const saved = await mockGoogle(context)
   await page.addInitScript(() => {

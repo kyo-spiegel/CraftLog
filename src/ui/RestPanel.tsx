@@ -74,7 +74,7 @@ export function RestPanel({ state, open, now, working, browser, update }: {
   const prompt = due || running && returned || sleeping && !running
   if (!open && !prompt) return null
   return <>
-    {open && <div className="page-head"><div><h1>休憩と睡眠</h1><p>この端末だけに保存します。制作時間やGoogleのバックアップには含みません。</p></div></div>}
+    {open && <div className="page-head"><div><h1>休憩と睡眠</h1><p>端末に記録し、保存先を設定すると睡眠・休憩レポートをGoogle ドライブに保存します。</p></div></div>}
     <section className={prompt ? 'timer-reminder' : 'panel'}>
       <h2>{due ? '起きていますか？' : sleeping ? !running ? '睡眠を一時停止中' : returned ? '起きましたか？' : '睡眠中' : s ? '休憩中' : '休憩・睡眠タイマー'}</h2>
       {s && <><div className="timer-time">{formatTime(elapsed(s, now) / 1000, 'clock')}</div>

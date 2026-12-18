@@ -1,5 +1,6 @@
 export type Session = { kind: 'break' | 'sleep'; start: number; since: number | null; elapsed: number; checked: number }
 export type Rest = {
+  drive?: { folder: string; device: string; synced: number }
   interval: 15 | 30; unlock: boolean; current?: Session
   history: { kind: Session['kind']; start: number; end: number; seconds: number }[]
 }

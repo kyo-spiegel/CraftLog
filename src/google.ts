@@ -16,8 +16,8 @@ type BrowserGoogle = {
   gapi?: { load(name: string, opt: { callback: () => void; onerror: () => void; timeout: number; ontimeout: () => void }): void }
 }
 interface PickerApi {
-  DocsView: new (id: string) => { setMode(mode: string): object }
-  ViewId: { SPREADSHEETS: string }; DocsViewMode: { LIST: string }
+  DocsView: new (id: string) => { setMode(mode: string): object; setIncludeFolders(value:boolean):void; setSelectFolderEnabled(value:boolean):void }
+  ViewId: { SPREADSHEETS: string; FOLDERS: string }; DocsViewMode: { LIST: string }
   PickerBuilder: new () => {
     addView(view: object): ReturnTypeBuilder; setOAuthToken(token: string): ReturnTypeBuilder;
     setDeveloperKey(key: string): ReturnTypeBuilder; setAppId(id: string): ReturnTypeBuilder;
@@ -98,12 +98,12 @@ function accessError(url: string, status: number, body: ApiErrorBody | null) {
   }
   return new GoogleError(status)
 }
-async function api<T>(url: string, token: string, options: RequestInit = {}) {
+export async function api<T>(url: string, token: string, options: RequestInit = {}, contentType = 'application/json') {
   let response: Response
   try {
     response = await fetch(url, { ...options, cache: 'no-store', credentials: 'omit', redirect: 'error',
       signal: AbortSignal.timeout(30_000),
-      headers: { Authorization: 'Bearer ' + token, ...(options.body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: 'Bearer ' + token, ...(options.body ? { 'Content-Type': contentType } : {}) },
     })
   } catch { throw new GoogleError(0) }
   if (!response.ok) {
@@ -143,19 +143,22 @@ export function requestSession(connection: Connection): Promise<Session> {
     return { token: response.access_token, expires: Date.now() + (lifetime - 30) * 1000, user: user.data }
   })
 }
-async function authorizeFile(connection: Connection, session: Session) {
+export async function authorizeFile(connection: Connection, session: Session, folder = false) {
   await loadPicker()
   const picker = globals().google?.picker
   if (!picker) throw new Error('Google Picker を利用できません。')
-  await new Promise<void>((resolve, reject) => {
-    const view = new picker.DocsView(picker.ViewId.SPREADSHEETS).setMode(picker.DocsViewMode.LIST)
+  return new Promise<string>((resolve, reject) => {
+    const view = new picker.DocsView(folder ? picker.ViewId.FOLDERS : picker.ViewId.SPREADSHEETS)
+    view.setMode(picker.DocsViewMode.LIST)
+    if (folder) { view.setIncludeFolders(true); view.setSelectFolderEnabled(true) }
     const dialog = new picker.PickerBuilder().addView(view).setOAuthToken(session.token)
       .setDeveloperKey(connection.pickerKey).setAppId(connection.project).setOrigin(location.origin).setLocale('ja')
       .setCallback(data => {
         if (data.action === 'cancel') reject(new Error('ファイルの選択が取り消されました。'))
         if (data.action === 'error') reject(new Error('Google Picker でエラーが起きました。API キーのウェブサイト制限と Cloud プロジェクト番号を確認してください。'))
         if (data.action === 'picked') {
-          if (data.docs?.[0]?.id === connection.book) resolve()
+          const id = data.docs?.[0]?.id
+          if (id && (folder || id === connection.book)) resolve(id)
           else reject(new Error('初期設定で指定した CraftLog 専用表を選んでください。'))
         }
       }).build()
