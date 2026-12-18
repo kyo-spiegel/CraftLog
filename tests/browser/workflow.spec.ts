@@ -55,6 +55,36 @@ async function login(page: Page) {
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
 
+test('未回答の確認時刻を保持し、寝落ちと止め忘れを後から確定する', async ({page,context})=>{
+  await mockGoogle(context)
+  const at = (m:number)=>page.clock.setFixedTime(new Date(Date.parse('2026-12-12T23:00:00+09:00')+m*60000))
+  await at(0)
+  await login(page)
+  await nav(page,'睡眠').click()
+  const click = (name:string)=>page.getByRole('button',{name,exact:true}).click()
+  await click('休憩開始')
+  await expect(page.getByRole('heading',{name:'休憩中'})).toBeVisible()
+  await at(30)
+  await expect(page.getByText('起きていますか？')).toBeVisible()
+  await at(35)
+  await expect(page.getByText('未回答の休憩確認')).toBeVisible()
+  await at(390)
+  await page.reload()
+  await expect(page.getByText(/確認予定.*23:30:00/)).toBeVisible()
+  await click('寝落ちした')
+  await click('休憩と睡眠を保存')
+  await expect(page.getByText('睡眠 · 6時間')).toBeVisible()
+  await expect(page.getByText('休憩 · 30分')).toBeVisible()
+  await click('休憩開始')
+  await expect(page.getByRole('heading',{name:'休憩中'})).toBeVisible()
+  await at(450)
+  await click('止め忘れた')
+  await page.getByLabel('実際の休憩終了日時（JST）').fill('2026-12-13T05:40')
+  await click('休憩だけ保存')
+  await expect(page.getByText('休憩 · 10分')).toBeVisible()
+  await expect(page.getByText('未回答の休憩確認')).toHaveCount(0)
+})
+
 test('睡眠記録の共有先を拒否し、過去の週次・月次を作成して次回は更新する', async ({page,context}) => {
   await mockGoogle(context)
   const writes:string[] = []

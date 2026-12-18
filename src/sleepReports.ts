@@ -30,7 +30,8 @@ export function reports(history: Rest['history'], synced: number) {
       const total = entries.reduce((sum, row) => sum + row.seconds, 0)
       return ['', label + '　' + entries.length + '回　合計 ' + formatTime(total) +
         (entries.length ? '　1回平均 ' + formatTime(Math.round(total / entries.length)) : ''),
-        ...entries.map(row => date(row.start) + ' 〜 ' + date(row.end) + '　' + formatTime(row.seconds))]
+        ...entries.map(row => date(row.start) + ' 〜 ' + date(row.end) + '　' + formatTime(row.seconds) +
+          (row.missedAt ? '　' + row.reason + '（未回答の確認予定 ' + date(row.missedAt) + '）' : ''))]
     }
     const body = [name, '終了日で集計（日本時間） · この端末の保存済み記録',
       ...section('sleep','睡眠'), ...section('break','休憩')].join('\n')
