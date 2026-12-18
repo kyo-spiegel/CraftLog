@@ -87,6 +87,7 @@ export function TimerReminder({ timer, hours, browser, review, confirm }: {
   return <section className="timer-reminder">
     <div className="row" role="status"><AlarmClock size={19}/><strong>作業は続いていますか？</strong></div>
     <p>{timer.subject.project} · {timer.subject.stage}（{stamp(timer.start)} 開始）</p>
+    <p>5分間返答がない場合は通知を止め、あとから作業状況を確認します。</p>
     <div className="row wrap">
       <button className="secondary" onClick={review}>終了時刻を確認</button>
       <button className="quiet" onClick={confirm}>続ける（あと{formatTime(hours * 3600)}で再通知）</button>

@@ -1,5 +1,6 @@
 import { recordSchema, type RecordEvent, type Segment, type Subject, type Timer, type WorkRecord, uuid } from './model'
-import { dayAt, secondsAt, sumSegments } from './time'
+import { dayAt, localInput, secondsAt, sumSegments } from './time'
+import { grace } from './rest'
 
 type Command =
   | { kind: 'start'; subject: Subject }
@@ -15,7 +16,17 @@ export function activeSegments(timer: Timer, now: number): Segment[] {
 }
 export const timerSeconds = (timer: Timer, now: number) => sumSegments(activeSegments(timer, now))
 export const needsReminder = (timer: Timer, now: number, hours: number) =>
-  timer.startOfSegment !== null && timerSeconds(timer, now) - (timer.confirmedSeconds ?? 0) >= hours * 3600
+  timer.missedAt === undefined && timer.startOfSegment !== null && timerSeconds(timer, now) - (timer.confirmedSeconds ?? 0) >= hours * 3600
+
+export function missedWork(timer: Timer, now: number, hours: number) {
+  if (timer.startOfSegment === null || !needsReminder(timer,now,hours)) return timer
+  const due = timer.startOfSegment + Math.max(0, (timer.confirmedSeconds ?? 0) + hours * 3600 - sumSegments(timer.segments)) * 1000
+  return now >= due + grace ? { ...timer, missedAt:due } : timer
+}
+export function workNote(timer:Timer, answer:string) {
+  return [timer.checkNote, answer + '（未回答の確認予定 ' + localInput(timer.missedAt!).replace('T',' ') + ' JST）']
+    .filter(Boolean).join('\n').slice(-1500)
+}
 
 // Clip actual working intervals so breaks and time on either side of midnight stay in place.
 export function trimTime(start: number, original: Segment[], limit: number, end: number) {
@@ -51,8 +62,9 @@ export function timerTransition(current: Timer[], command: Command, now: number,
   const timer = timers.find(item => item.id === command.id)
   if (!timer) throw new Error('別の画面で計測状態が変更されました。')
   if (command.kind === 'confirm') {
-    if (timer.startOfSegment === null) throw new Error('この計測は一時停止中です。')
-    timers = timers.map(item => item.id === timer.id ? { ...timer, confirmedSeconds: timerSeconds(timer, time) } : item)
+    if (timer.startOfSegment === null && !timer.missedAt) throw new Error('この計測は一時停止中です。')
+    timers = timers.map(item => item.id === timer.id ? { ...timer, confirmedSeconds: timerSeconds(timer, time),
+      checkNote:timer.missedAt ? workNote(timer,'作業継続') : timer.checkNote, missedAt:undefined } : item)
   } else if (command.kind === 'pause') {
     timers = timers.map(item => item.id === timer.id ? pause(item, time) : item)
   } else if (command.kind === 'resume') {
@@ -67,7 +79,7 @@ export function timerTransition(current: Timer[], command: Command, now: number,
       : trimTime(timer.start, segments, Math.min(end, time), command.end)
     saved = recordSchema.parse({
       id: timer.id, subject: timer.subject, day: dayAt(timer.start), start: timer.start,
-      ...timing, memo: '', method: 'timer',
+      ...timing, memo: timer.checkNote ?? '', method: 'timer',
       created: end, updated: end, version: 1, deleted: false,
     })
     timers = timers.filter(item => item.id !== timer.id)

@@ -58,6 +58,7 @@ export type WorkRecord = z.infer<typeof recordSchema>
 export const timerSchema = z.object({
   id: identifier, subject: subjectSchema, start: epoch, startOfSegment: epoch.nullable(),
   stopped: epoch.nullable(), segments: z.array(segmentSchema).max(1500), confirmedSeconds: seconds.optional(),
+  missedAt: epoch.optional(), checkNote: z.string().max(1500).optional(),
 }).refine(t => t.start % 1000 === 0 &&
   ((t.startOfSegment !== null && t.stopped === null && t.startOfSegment % 1000 === 0 && t.startOfSegment >= t.start) ||
     (t.startOfSegment === null && t.stopped !== null && t.stopped % 1000 === 0 && t.stopped >= t.start)) &&

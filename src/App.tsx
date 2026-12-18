@@ -4,6 +4,8 @@ import { Analysis } from './ui/Analysis'
 import { Home } from './ui/Home'
 import { Moon } from 'lucide-react'
 import { RestPanel } from './ui/RestPanel'
+import { MissedWork } from './ui/MissedWork'
+import { missedWork, workNote } from './core/timer'
 import { SleepDrive } from './ui/SleepDrive'
 import { initialRest } from './core/rest'
 import { EndTimeDialog, TimerReminder } from './ui/EndTime'
@@ -64,7 +66,17 @@ export default function App() {
     }
   }, [data?.catalog, projection.records])
   const connected = !!session && now < session.expires && session.user.sub === trust?.sub
-  const reminders = data?.preferences.reminder ? data.timers.filter(t => needsReminder(t, now, data.preferences.reminderHours)) : []
+  const due = data?.preferences.reminder ? data.timers.filter(t => needsReminder(t, now, data.preferences.reminderHours)) : []
+  const reminders = due.filter(t => missedWork(t,now,data!.preferences.reminderHours) === t)
+  const expired = reminders.length < due.length
+  const marking = useRef(false)
+  useEffect(() => {
+    if (!expired || marking.current) return
+    marking.current = true
+    if (review && due.some(t=>t.id===review.timer.id && !reminders.includes(t))) setReview(null)
+    void mutate(local => local.preferences.reminder ? {...local, timers:local.timers.map(t =>
+      missedWork(t,Date.now(),local.preferences.reminderHours))} : local).finally(()=>{ marking.current=false })
+  },[expired,now])
   const showReminder = reminders.length > 0
   useEffect(() => {
     if (!showReminder) return
@@ -202,9 +214,14 @@ export default function App() {
     } catch (cause) { setError(safeError(cause)); return false }
   }
   function checkEnd(timer: Timer, next?: Subject) {
+    if (timer.missedAt) {
+      setError('先に「未回答の作業確認」で作業状況を選んでください。')
+      window.scrollTo(0,0)
+      return
+    }
     setReview({ timer, limit: timer.stopped ?? secondsAt(Date.now()), next })
   }
-  async function run(command: TimerCommand, expected?: Timer) {
+  async function run(command: TimerCommand, expected?: Timer, answer?: {wake?:number}) {
     if ((command.kind === 'finish' || command.kind === 'switch') && command.end === undefined && data) {
       const timer = data.timers.find(t => t.id === command.id)
       if (timer && timerSeconds(timer, Date.now()) >= data.preferences.reminderHours * 3600) {
@@ -227,8 +244,26 @@ export default function App() {
           throw new Error('工程を切り替えられませんでした。')
         }
       }
+      const timer = 'id' in command ? local.timers.find(t => t.id === command.id) : undefined
+      if (timer?.missedAt && (command.kind === 'switch' || command.kind === 'finish') && !answer)
+        throw new Error('先に未回答の作業確認に回答してください。')
       const next = timerTransition(local.timers, command, Date.now())
       const result = { ...local, timers: next.timers }
+      if (answer && next.saved && timer && next.saved.end !== null) {
+        if (!timer.missedAt || timer.missedAt !== expected?.missedAt) throw new Error('すでに回答済みです。')
+        const start = next.saved.end
+        const end = answer.wake
+        next.saved.memo = workNote(timer,end === undefined ? '止め忘れ' : '寝落ち')
+        if (end !== undefined) {
+          if (end <= start || end > Date.now()) throw new Error('起床日時を確認してください。')
+          const rest = local.rest ?? initialRest
+          const duplicate = rest.history.some(r=>r.kind==='sleep' && r.start===start && r.end===end)
+          if (!duplicate && (rest.history.some(r=>r.start<end && r.end>start) || rest.current && rest.current.start<end))
+            throw new Error('休憩または睡眠と時間が重なっています。睡眠画面で確認してください。')
+          if (!duplicate) result.rest = {...rest,history:[{kind:'sleep',start,end,seconds:(end-start)/1000,
+            reason:'作業中の寝落ち',missedAt:timer.missedAt},...rest.history]}
+        }
+      }
       return next.saved ? addEvents(result, [recordChange(next.saved, [])]) : result
     }, command.kind === 'finish' || command.kind === 'switch' ? '作業時間を端末に保存しました。' : undefined)
   }
@@ -312,7 +347,10 @@ export default function App() {
         {!connected && online && <Notice>端末での計測は続けられます。同期するには <button className="link-button" onClick={reconnect} disabled={busy || !ready}>Google に再接続</button> してください。</Notice>}
         {reminders.map(t => <TimerReminder key={t.id} timer={t} hours={data.preferences.reminderHours}
           browser={data.preferences.browserReminder} review={() => checkEnd(t)} confirm={() => run({ kind: 'confirm', id: t.id })}/>)}
-        {review && data.timers.some(t => t.id === review.timer.id) && <EndTimeDialog
+        {data.timers.filter(t=>t.missedAt).map(t=><MissedWork key={t.id} timer={t} now={now}
+          confirm={()=>{void run({kind:'confirm',id:t.id},t)}}
+          save={(end,wake)=>run({kind:'finish',id:t.id,end},t,{wake})}/>)}
+        {review && data.timers.some(t => t.id === review.timer.id && !t.missedAt) && <EndTimeDialog
           subject={review.timer.subject} start={review.timer.start} segments={activeSegments(review.timer, review.limit)}
           limit={review.limit} next={review.next} close={() => setReview(null)}
           save={({ end }) => run(review.next ? { kind: 'switch', id: review.timer.id, subject: review.next, end }
