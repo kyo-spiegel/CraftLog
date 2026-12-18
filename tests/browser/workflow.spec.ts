@@ -55,6 +55,47 @@ async function login(page: Page) {
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
 
+test('休憩確認と日付をまたぐ睡眠、ロック解除での一時停止', async ({ page, context }) => {
+  const saved = await mockGoogle(context)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'IdleDetector', { value: class extends EventTarget {
+      static async requestPermission() { return 'granted' }
+      screenState = 'unlocked'
+      async start() {
+        for (const name of ['locked', 'unlocked']) window.addEventListener(name, () => {
+          this.screenState = name
+          this.dispatchEvent(new Event('change'))
+        })
+      }
+    } })
+  })
+  const at = (m: number) => page.clock.setFixedTime(new Date(Date.parse('2026-12-12T23:30:00+09:00') + m * 60000))
+  await at(0)
+  await login(page)
+  await nav(page,'睡眠').click()
+  const click = (name: string) => page.getByRole('button',{name,exact:true}).click()
+  await click('ロック解除で睡眠を一時停止する')
+  await page.getByLabel('休憩中の確認間隔').selectOption('15')
+  await click('休憩開始')
+  await expect(page.getByRole('heading',{name:'休憩中'})).toBeVisible()
+  await at(15)
+  await click('起きている・休憩を続ける')
+  await expect(page.getByText('起きていますか？')).toHaveCount(0)
+  await at(30)
+  await expect(page.getByText('起きていますか？')).toBeVisible()
+  await click('睡眠開始')
+  await expect(page.getByText('ロック解除を検知すると一時停止します。')).toBeVisible()
+  await at(390)
+  await page.evaluate(() => { window.dispatchEvent(new Event('locked')); window.dispatchEvent(new Event('unlocked')) })
+  await expect(page.getByText('睡眠を一時停止中')).toBeVisible()
+  await at(415)
+  await click('起床・保存')
+  await expect(page.getByText('睡眠 · 6時間')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('休憩 · 30分')).toBeVisible()
+  expect(saved).toHaveLength(0)
+})
+
 test('除外案件は同期後に非表示になり、解除すると過去の記録も戻る', async ({ page, context }) => {
   const catalog = structuredClone(exampleProjects)
   catalog[0].state = 'paused'

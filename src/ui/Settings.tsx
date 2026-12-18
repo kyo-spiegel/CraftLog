@@ -111,6 +111,13 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
             clock: form.get('clock'), reminder: remind, browserReminder, reminderHours: Number(form.get('minutes')) / 60 })
           if (result.success && await changePreferences(result.data)) setMessage('端末の設定を保存しました。')
         }}>
+          <button type="button" className="secondary" onClick={e => {
+            const minutes = e.currentTarget.form?.elements.namedItem('minutes')
+            if (minutes instanceof HTMLInputElement) minutes.value = '30'
+            setRemind(true)
+            setNotify(browserRemindersSupported())
+            setMessage('30分ごとの作業確認を選択しました。「端末設定を保存」を押してください。')
+          }}>30分ごとの作業確認を設定</button>
           <div className="two-fields">
             <label>外観<select name="theme" defaultValue={data.preferences.theme}><option value="system">端末設定に連動</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
             <label>自動同期間隔（時間）<input name="hours" type="number" min="1" max="72" required defaultValue={data.preferences.hours}/></label>
@@ -120,7 +127,7 @@ export function Settings({ data, records, cloud, connection, jobs, changePrefere
           <small className="muted">15分単位で設定できます。休憩を除いた計測時間がこの長さに達すると、保存前に終了時刻を確認します。自動停止はしません。</small>
           <label className="check"><input type="checkbox" checked={remind} onChange={e => setRemind(e.target.checked)}/>アプリ内の停止忘れ通知を表示</label>
           {remind && browserRemindersSupported() && <label className="check"><input type="checkbox" checked={notify}
-            onChange={e => setNotify(e.target.checked)}/>ブラウザにも通知する（案件名は非表示）</label>}
+            onChange={e => setNotify(e.target.checked)}/>ブラウザにも通知する（作業・休憩共通、案件名は非表示）</label>}
           <small className="muted">アプリを閉じている間や端末のスリープ中は通知が届かないことがあります。再び開いたときに計測時間を確認します。</small>
           <div className="row wrap"><button className="primary">端末設定を保存</button>{install && <button type="button" className="secondary" onClick={install}>アプリをインストール</button>}</div>
         </form>

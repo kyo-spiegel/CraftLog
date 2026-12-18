@@ -3,6 +3,7 @@ import { defaultPreferences, type AppError, type Job, type LedgerEvent, type Pre
 export type Connection = { client: string; email: string; book: string; project: string; pickerKey: string }
 export type Trust = { key: string; sub: string; nonce: string }
 export type LocalData = {
+  rest?: import('./rest').Rest
   catalog: Project[]; timers: Timer[]; events: LedgerEvent[]; pending: string[];
   jobs: Job[]; errors: AppError[]; cloudErrors: AppError[]; preferences: Preferences;
   synced: number; failed: number; retryAt: number; initialSync: boolean

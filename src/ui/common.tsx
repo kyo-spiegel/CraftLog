@@ -3,7 +3,7 @@ import { ArrowUpRight, CircleAlert, Clock3, Layers3, X } from 'lucide-react'
 import { categoryLabel, googleLink, type Category, type Project } from '../core/model'
 import { formatTime } from '../core/time'
 
-export const titles = { home: 'ホーム', projects: '案件', history: '作業履歴', analysis: '分析', settings: '設定' }
+export const titles = { home: 'ホーム', projects: '案件', history: '作業履歴', analysis: '分析', rest: '睡眠', settings: '設定' }
 export type Page = keyof typeof titles
 export const hrefFor = (page: Page) => '#/' + (page === 'home' ? '' : page)
 export const pages = Object.keys(titles) as Page[]

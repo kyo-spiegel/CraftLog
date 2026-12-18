@@ -74,7 +74,7 @@ export function TimerReminder({ timer, hours, browser, review, confirm }: {
       const existing = await registration.getNotifications({ tag })
       if (!active || existing.length) return
       await registration.showNotification('CraftLog · 計測中です', {
-        body: '作業は続いていますか？ 終了時刻を確認できます。', tag,
+        body: '作業は続いていますか？ タップして継続または終了を選んでください。', tag, requireInteraction: true,
       })
     }).catch(() => { /* The in-app reminder remains available. */ })
     return () => {

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, BarChart3, Cloud, FolderOpen, History as HistoryIcon, RefreshCw, Settings as SettingsIcon, TimerReset, WifiOff } from 'lucide-react'
 import { Analysis } from './ui/Analysis'
 import { Home } from './ui/Home'
+import { Moon } from 'lucide-react'
+import { RestPanel } from './ui/RestPanel'
+import { initialRest } from './core/rest'
 import { EndTimeDialog, TimerReminder } from './ui/EndTime'
 import { History } from './ui/History'
 import { Login, Settings } from './ui/Settings'
@@ -16,7 +19,7 @@ import { dayAt, monday, monthStart, secondsAt } from './core/time'
 import { GoogleError, loadLogin, requestSession, sync, validateConnection, verifyBook, type Session } from './google'
 import { takeTransfer } from './transfer'
 
-const icons = { home: TimerReset, projects: FolderOpen, history: HistoryIcon, analysis: BarChart3, settings: SettingsIcon }
+const icons = { home: TimerReset, projects: FolderOpen, history: HistoryIcon, analysis: BarChart3, rest: Moon, settings: SettingsIcon }
 interface InstallEvent extends Event { prompt(): Promise<unknown> }
 type View = { trust: Trust; connection: Connection; data: LocalData }
 const safeError = (cause: unknown) => cause instanceof Error && cause.name !== 'ZodError' ? cause.message.slice(0, 350) : 'データを処理できませんでした。'
@@ -313,6 +316,9 @@ export default function App() {
           limit={review.limit} next={review.next} close={() => setReview(null)}
           save={({ end }) => run(review.next ? { kind: 'switch', id: review.timer.id, subject: review.next, end }
             : { kind: 'finish', id: review.timer.id, end }, review.timer)}/>}
+        <RestPanel key={view.trust.key} open={page === 'rest'} now={now} state={data.rest ?? initialRest}
+          update={fn => mutate(local => ({ ...local, rest: fn(local.rest ?? initialRest) }))}
+          working={data.timers.some(t => t.startOfSegment !== null)} browser={!!data.preferences.browserReminder}/>
         {page === 'home' && <Home catalog={visibleCatalog} timers={data.timers} records={records} visibleRecords={visibleRecords}
           now={now} clock={data.preferences.clock} run={run} checkEnd={checkEnd} pending={data.pending.length}/>}
         {page === 'projects' && <Projects projects={visibleCatalog} records={visibleRecords} start={async subject => {

@@ -77,7 +77,7 @@ export const preferencesSchema = z.object({
 })
 export type Preferences = z.infer<typeof preferencesSchema>
 export const defaultPreferences: Preferences = {
-  theme: 'system', hours: 6, clock: 'clock', reminder: true, reminderHours: 4, browserReminder: false,
+  theme: 'system', hours: 6, clock: 'clock', reminder: true, reminderHours: 0.5, browserReminder: false,
 }
 const eventBase = { id: identifier, at: epoch }
 export const eventSchema = z.discriminatedUnion('kind', [
