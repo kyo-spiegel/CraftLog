@@ -55,6 +55,29 @@ async function login(page: Page) {
 }
 const nav = (page: Page, target: string) => page.getByRole('navigation').getByRole('link', { name: target, exact: true })
 
+test('見積もりと累計実績は受注した案件とその工程だけを完了状態で絞り込む', async ({page,context}) => {
+  const catalog = structuredClone(exampleProjects)
+  Object.assign(catalog[0], {state:'paused', status:'募集中'})
+  Object.assign(catalog[2], {state:'completed', status:'検収済み'})
+  await mockGoogle(context,email,true,catalog)
+  await login(page)
+  await nav(page,'分析').click()
+  const panel = page.getByRole('region',{name:/見積もりと累計実績/})
+  const filter = panel.getByRole('combobox',{name:'受注案件'})
+  await expect(filter).toHaveValue('both')
+  await expect(panel).toContainText('風のブローチ')
+  await expect(panel).toContainText('月の壁紙')
+  await expect(panel).not.toContainText(/青いしおり|刺繍/)
+  await filter.selectOption({label:'未完了'})
+  await expect(panel).toContainText('風のブローチ')
+  await expect(panel).not.toContainText(/月の壁紙|ラフ|青いしおり/)
+  await filter.selectOption({label:'完了済み'})
+  await expect(panel).toContainText('月の壁紙')
+  await expect(panel).not.toContainText(/風のブローチ|下描き|青いしおり/)
+  await filter.selectOption({label:'両方'})
+  await expect(panel.locator('tbody tr')).toHaveCount(4)
+})
+
 test('未回答の作業確認を継続・寝落ち・止め忘れとして記録する', async ({page,context})=>{
   await mockGoogle(context)
   const at = (m:number)=>page.clock.setFixedTime(new Date(Date.parse('2026-12-12T22:00:00+09:00')+m*60000))

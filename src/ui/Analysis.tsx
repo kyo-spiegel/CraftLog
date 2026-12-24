@@ -60,7 +60,10 @@ export function Analysis({ records, visibleRecords, catalog, jobs, queue }: {
   const details = useMemo(() => period && visibleRecords.length !== records.length
     ? summarize(visibleRecords, period) : metrics, [visibleRecords, records.length, metrics, period])
   const points = useMemo(() => period ? timeline(records, period, unit) : [], [records, period, unit])
-  const estimates = useMemo(() => estimateRows(catalog, visibleRecords), [catalog, visibleRecords])
+  const [completion, setCompletion] = useState('both')
+  const estimates = useMemo(() => estimateRows(catalog.filter(p =>
+    (p.state === 'active' || p.state === 'completed') && (completion === 'both' || completion === p.state)
+  ), visibleRecords), [catalog, visibleRecords, completion])
   const reportDate = daySchema.safeParse(report).success ? (task === 'weekly' ? monday(report) : monthStart(report)) : ''
   const shortRange = (preset: 'week' | 'month' | 'year') => {
     setThrough(today)
@@ -97,8 +100,17 @@ export function Analysis({ records, visibleRecords, catalog, jobs, queue }: {
           </section>)}
       </div>
     </>}
-    <section className="panel chart"><h2>見積もりと累計実績</h2><p>全期間の記録を使用します。幅のある見積もりは上限と比較して棒を表示します。消化率は作業時間の割合です。</p>
-      {!estimates.length ? <Empty title="案件がありません"/> : <div className="table-overflow"><table><thead><tr>
+    <section className="panel chart" aria-labelledby="estimate-title">
+      <div className="section-head wrap">
+        <h2 id="estimate-title">見積もりと累計実績 <span className="count">{estimates.length}件</span></h2>
+        <label className="compact-label">受注案件
+          <select value={completion} onChange={e => setCompletion(e.target.value)}>
+            <option value="both">両方</option><option value="active">未完了</option><option value="completed">完了済み</option>
+          </select>
+        </label>
+      </div>
+      <p>受注済みの案件を全期間で集計します。幅のある見積もりは上限と比較して棒を表示します。</p>
+      {!estimates.length ? <Empty title="条件に合う受注案件がありません"/> : <div className="table-overflow"><table><thead><tr>
         <th>案件・工程</th><th>見積もり</th><th>実績</th><th>差</th><th>消化率</th></tr></thead>
         <tbody>{estimates.flatMap(({ project: p, actual, stages }) => [
           <EstimateComparison key={p.id} label={p.name} estimate={p.estimate} remaining={p.remainingEstimate}
